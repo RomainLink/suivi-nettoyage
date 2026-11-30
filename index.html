@@ -7,41 +7,21 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Suivi nettoyage">
 <title>Suivi nettoyage logements</title>
-<script>
-/* =====================================================================
-   CONFIGURATION — à compléter (voir le guide de mise en service)
-   ===================================================================== */
-const CONFIG = {
-  // Microsoft Entra > Inscriptions d'applications > ton appli > Vue d'ensemble
-  clientId: "ede257cf-169c-4425-8d36-4cfab3ce94c5",          // «»
-  tenantId: "1f7deaee-bb17-42d4-98a9-615de6b0c06c",          // «»
-  // OneDrive > fichier Excel > Partager > Copier le lien (lien réservé aux personnes ayant accès)
-  fichierExcel: "https://giegenius-my.sharepoint.com/:x:/g/personal/r_linkenheld_groupe-altair_org/IQDVppBfNl9zT5f_d2BMIW_AAXjFzx2X8erKniwZRFWy8AU?e=PmlHxn",
-  // Noms dans le fichier Excel (ne changer que si tu renommes le tableau ou les onglets)
-  tableauSuivi: "Suivi",
-  tableauUtilisateurs: "Utilisateurs",
-  feuilleListes: "Listes",
-  // Nombre de jours affichés dans l'onglet « Passés »
-  joursPasses: 7,
-  // Actualisation automatique (minutes), quand aucune fiche n'est ouverte
-  actualisationMinutes: 3
-};
-</script>
+<!-- Réglages (identifiants Entra, liens OneDrive) : fichier config.js, à côté de ce fichier -->
+<script src="config.js"></script>
 <script src="msal-browser.min.js"></script>
 <style>
   :root{
     --bleu:#1f4e79; --fond:#f3f5f7; --carte:#fff; --texte:#1d2329; --gris:#5f6b76; --ligne:#e1e5ea;
-    --afaire-bg:#eceff1; --afaire:#455a64;
-    --encours-bg:#ddebf7; --encours:#1f4e79;
-    --fait-bg:#d7f0dc; --fait:#1e6b34;
-    --pb-bg:#fde0e0; --pb:#b3261e;
-    --annule-bg:#dcdcdc; --annule:#424242;
+    --afaire-bg:#eceff1; --afaire:#455a64; --encours-bg:#ddebf7; --encours:#1f4e79;
+    --fait-bg:#d7f0dc; --fait:#1e6b34; --pb-bg:#fde0e0; --pb:#b3261e; --annule-bg:#dcdcdc; --annule:#424242;
+    --mail-bg:#ede7f6; --mail:#4527a0; --valider-bg:#fff3cd; --valider:#7a5200;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fond);color:var(--texte);font-size:16px;line-height:1.35;-webkit-text-size-adjust:100%}
   button,select,textarea,input{font:inherit}
-  header{position:sticky;top:0;z-index:10;background:var(--bleu);color:#fff;padding:10px 14px calc(10px) 14px;padding-top:max(10px,env(safe-area-inset-top))}
+  header{position:sticky;top:0;z-index:10;background:var(--bleu);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
   .h-row{display:flex;align-items:center;gap:10px}
   .h-title{font-weight:700;font-size:17px;flex:1;min-width:0}
   .h-sub{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -71,25 +51,42 @@ const CONFIG = {
   .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
   .p-afaire{background:var(--afaire-bg);color:var(--afaire)}.p-encours{background:var(--encours-bg);color:var(--encours)}
   .p-fait{background:var(--fait-bg);color:var(--fait)}.p-pb{background:var(--pb-bg);color:var(--pb)}.p-annule{background:var(--annule-bg);color:var(--annule)}
+  .p-mail{background:var(--mail-bg);color:var(--mail)}.p-valider{background:var(--valider-bg);color:var(--valider)}
   .line-pill{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
   .rem{font-size:14px;color:var(--texte);margin-top:6px;background:#f7f8fa;border-radius:8px;padding:6px 8px}
   .editor{border-top:1px solid var(--ligne);padding:12px;background:#fbfcfd}
+  .sep{border-top:1px dashed var(--ligne);margin:14px 0 10px}
   .lbl{font-size:13px;font-weight:700;color:var(--gris);margin:4px 0 6px;text-transform:uppercase;letter-spacing:.03em}
   .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
   .st-btn{border:2px solid var(--ligne);background:#fff;border-radius:12px;padding:12px 8px;font-size:15px;font-weight:600;cursor:pointer;color:var(--texte)}
-  .st-btn.on.p-afaire{border-color:var(--afaire)}.st-btn.on.p-encours{border-color:var(--encours)}.st-btn.on.p-fait{border-color:var(--fait)}.st-btn.on.p-pb{border-color:var(--pb)}.st-btn.on.p-annule{border-color:var(--annule)}
-  .st-btn.on.p-afaire{background:#455a64;color:#fff}.st-btn.on.p-encours{background:#2f75b5;color:#fff;border-color:#2f75b5}
+  .st-btn.on.p-afaire{background:#455a64;color:#fff;border-color:#455a64}.st-btn.on.p-encours{background:#2f75b5;color:#fff;border-color:#2f75b5}
   .st-btn.on.p-fait{background:#2e8b47;color:#fff;border-color:#2e8b47}.st-btn.on.p-pb{background:#d93025;color:#fff;border-color:#d93025}
   .st-btn.on.p-annule{background:#6b6b6b;color:#fff;border-color:#6b6b6b}
   .st-btn:not(.on){background:#fff;color:var(--texte)}
-  .editor select,.editor textarea{width:100%;padding:10px;border:1px solid #c9d1d9;border-radius:10px;background:#fff;margin-bottom:12px}
+  .editor select,.editor textarea,.editor input[type=text]{width:100%;padding:10px;border:1px solid #c9d1d9;border-radius:10px;background:#fff;margin-bottom:12px}
   .editor textarea{min-height:84px;resize:vertical}
   .actions{display:flex;gap:8px}
   .btn{flex:1;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;cursor:pointer}
-  .btn-ok{background:var(--bleu);color:#fff}.btn-ok:disabled{opacity:.6}
+  .btn-ok{background:var(--bleu);color:#fff}.btn-ok:disabled,.btn-mail:disabled{opacity:.6}
   .btn-sec{background:#e8ecf0;color:var(--texte)}
+  .btn-mail{background:#2e8b47;color:#fff;width:100%}
   .err{background:var(--pb-bg);color:var(--pb);border-radius:10px;padding:9px 10px;font-size:14px;margin-bottom:10px}
+  .info{background:#eef4fb;color:#1f4e79;border-radius:10px;padding:9px 10px;font-size:14px;margin-bottom:10px}
   .maj{font-size:12.5px;color:var(--gris);margin-top:10px}
+  .ph-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+  .ph{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#dde3e8}
+  .ph a{display:block;width:100%;height:100%}
+  .ph img{width:100%;height:100%;object-fit:cover;display:block}
+  .ph-ph{display:flex;width:100%;height:100%;align-items:center;justify-content:center;color:var(--gris);font-size:13px}
+  .ph-k{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.6);color:#fff;font-size:11.5px;font-weight:700;padding:2px 7px;border-radius:999px}
+  .ph-x{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;line-height:30px;cursor:pointer;padding:0}
+  .ph-chk{position:absolute;top:5px;right:5px;width:26px;height:26px;accent-color:#2e8b47}
+  .ph.off img{opacity:.35}
+  .ph-btns{display:flex;gap:8px;margin-bottom:6px}
+  .btn-ph{flex:1;position:relative;display:flex;align-items:center;justify-content:center;gap:6px;border:2px solid var(--bleu);color:var(--bleu);background:#fff;border-radius:12px;padding:11px 8px;font-weight:700;cursor:pointer;text-align:center}
+  .btn-ph.dis{opacity:.5;pointer-events:none}
+  .btn-ph input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+  .mailto{font-size:14px;margin-bottom:8px}
   .empty{text-align:center;color:var(--gris);padding:40px 10px}
   .center{max-width:440px;margin:12vh auto 0;padding:0 18px;text-align:center}
   .center h1{font-size:22px;margin:0 0 8px}
@@ -97,7 +94,7 @@ const CONFIG = {
   .big{display:inline-block;margin-top:14px;background:var(--bleu);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;font-weight:700;cursor:pointer;text-decoration:none}
   .msbox{display:inline-flex;align-items:center;gap:10px}
   .msq{display:grid;grid-template-columns:9px 9px;gap:2px}.msq i{width:9px;height:9px;display:block}
-  .toast{white-space:nowrap;position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2329;color:#fff;padding:11px 18px;border-radius:12px;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast{white-space:nowrap;position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2329;color:#fff;padding:11px 18px;border-radius:12px;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
   .toast.show{opacity:1}
   .loading{color:var(--gris);text-align:center;padding:30px 0}
   .small{font-size:13px;color:var(--gris)}
@@ -110,19 +107,29 @@ const CONFIG = {
 
 <script>
 "use strict";
-/* ---------- Colonnes attendues dans le tableau Suivi (noms d'en-tête) ---------- */
+/* ---------- Réglages (config.js) + valeurs par défaut ---------- */
+const CONFIG = Object.assign({
+  clientId: "", tenantId: "", fichierExcel: "", dossierPhotos: "",
+  tableauSuivi: "Suivi", tableauUtilisateurs: "Utilisateurs", feuilleListes: "Listes", feuilleParametres: "Paramètres",
+  joursPasses: 7, actualisationMinutes: 3, photoTailleMax: 1600, photoQualite: 0.8
+}, window.CONFIG_SUIVI || {});
+
+/* ---------- Colonnes du tableau Suivi (noms d'en-tête) ---------- */
 const COL = {
   date: "Date d'intervention", interv: "Intervenants", adresse: "Adresse du logement", porte: "Porte",
   typeLog: "Type de logement", locataire: "Nom du locataire", ordre: "Ordre de passage",
   presta: "Type de prestation", cle: "Type de clé", statut: "Statut", motif: "Motif du problème",
-  remarque: "Remarque", majPar: "Mis à jour par", majLe: "Mis à jour le"
+  remarque: "Remarque", majPar: "Mis à jour par", majLe: "Mis à jour le",
+  photos: "Photos", validePar: "Validé par", mailLe: "Mail client envoyé le"
 };
 const REQUIRED = ["date", "interv", "adresse", "statut"];
 const STATUTS_DEFAUT = ["À faire", "En cours", "Fait", "Problème", "Annulé"];
 const MOTIFS_DEFAUT = ["Pas de clé / mauvaise clé", "Accès impossible", "Artisan présent dans le logement",
   "Logement occupé", "Plus sale que prévu", "Autre (voir remarque)"];
 const SCOPES = ["User.Read", "Files.ReadWrite.All"];
+const MAIL_SCOPES = ["Mail.Send"];
 const GRAPH = "https://graph.microsoft.com/v1.0";
+const MAIL_MAX_B64 = 3400000;   // limite Microsoft : 4 Mo par mail envoyé en une fois
 
 /* ---------- Utilitaires ---------- */
 const $app = document.getElementById("app");
@@ -133,6 +140,7 @@ function el(tag, attrs, ...kids) {
     if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "value") e.value = v;
+    else if (k === "checked") e.checked = !!v;
     else e.setAttribute(k, v === true ? "" : v);
   }
   for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false)
@@ -143,6 +151,7 @@ function norm(s) {
   return String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 function str(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+const pad = n => String(n).padStart(2, "0");
 function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function toDate(v) {
@@ -172,13 +181,17 @@ function fmtMaj(v) {
   if (v === null || v === undefined || v === "") return "";
   if (typeof v === "number") {
     const d = new Date(Math.round((v - 25569) * 86400000));
-    return d.toLocaleString("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    return "le " + d.toLocaleString("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
   return String(v);
 }
 function horodatage() {
-  const d = new Date(), p = n => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function stamp() {
+  const d = new Date();
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }
 function ordreNum(v) { const m = str(v).match(/^(\d+)/); return m ? +m[1] : 99; }
 function statutClass(s) {
@@ -189,28 +202,60 @@ function statutClass(s) {
   if (n.startsWith("annule")) return "annule";
   return "afaire";
 }
-function isProbleme(s) { return statutClass(s) === "pb"; }
+const isProbleme = s => statutClass(s) === "pb";
+const isFait = s => statutClass(s) === "fait";
 let toastTimer;
 function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.classList.add("show");
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
 }
 function colLetter(n) { let s = ""; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 function lettersToIndex(L) { let n = 0; for (const c of L) n = n * 26 + (c.charCodeAt(0) - 64); return n - 1; }
+function blobToBase64(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); });
+}
+async function compressImage(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch (_) {
+    src = await new Promise((res, rej) => { const img = new Image(); img.onload = () => res(img); img.onerror = rej; img.src = URL.createObjectURL(file); });
+  }
+  const w = src.width, h = src.height, k = Math.min(1, CONFIG.photoTailleMax / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  const blob = await new Promise(res => c.toBlob(res, "image/jpeg", CONFIG.photoQualite));
+  if (!blob) throw new Error("conversion impossible");
+  return blob;
+}
+function photoFolderName(r) {
+  const d = r.date ? `${r.date.getFullYear()}-${pad(r.date.getMonth() + 1)}-${pad(r.date.getDate())}` : "sans date";
+  let n = [d, r.adresse, r.porte].filter(Boolean).join(" - ");
+  n = n.replace(/['’"*:<>?\/\\|#%&{}~]/g, " ").replace(/\s+/g, " ").trim();
+  return n.slice(0, 110).trim().replace(/[. ]+$/, "");
+}
+const kindOf = name => /^apres/i.test(name) ? "apres" : /^avant/i.test(name) ? "avant" : "autre";
+const kindLabel = k => k === "apres" ? "Après" : k === "avant" ? "Avant" : "Photo";
+function addrs(s) { return str(s).split(/[;,\s]+/).filter(a => a.includes("@")).map(a => ({ emailAddress: { address: a } })); }
 
 /* ---------- État ---------- */
 const S = {
-  mode: null, me: null, rows: [], headers: [], colIdx: {}, sheet: null, startCol: 0, startRow: 1,
-  statuts: STATUTS_DEFAUT, motifs: MOTIFS_DEFAUT, users: [], fileUrl: null,
+  mode: null, account: null, me: null, rows: [], headers: [], colIdx: {}, sheet: null, startCol: 0, startRow: 1,
+  statuts: STATUTS_DEFAUT, motifs: MOTIFS_DEFAUT, users: [], params: {}, fileUrl: null,
   tab: "today", filtreInterv: "", recherche: "", openId: null, draft: null, saving: false, err: null,
-  loading: false, loadErr: null, lastLoad: null
+  loading: false, loadErr: null, lastLoad: null,
+  ph: {},            // photos par dossier : { status, items, err, uploading, folderUrl }
+  mail: null,        // brouillon du mail client en cours
+  mailConsent: null  // "ok" | "needed" (bureau, mode Microsoft 365)
 };
+const localThumbs = {};
+const photosEnabled = () => S.mode === "demo" || !!CONFIG.dossierPhotos;
 
 /* =====================================================================
-   SOURCE « Microsoft 365 » : connexion MSAL + Excel via Microsoft Graph
+   SOURCE « Microsoft 365 » : connexion MSAL + Excel / OneDrive / Outlook via Microsoft Graph
    ===================================================================== */
-let pca = null, driveRef = null;
+let pca = null, driveRef = null, photoRoot = null;
+const folderCache = {};
 function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/i, ""); }
 
 async function initAuth() {
@@ -225,25 +270,23 @@ async function initAuth() {
   if (!pca.getActiveAccount()) { const all = pca.getAllAccounts(); if (all.length) pca.setActiveAccount(all[0]); }
   return pca.getActiveAccount();
 }
-async function getToken() {
+const needsInteraction = e => /interaction|login_required|consent_required|no_tokens|InteractionRequired|refresh_token/i.test((e && (e.errorCode || e.name)) || "");
+async function getToken(scopes = SCOPES) {
   const account = pca.getActiveAccount();
   try {
-    return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+    return (await pca.acquireTokenSilent({ scopes, account })).accessToken;
   } catch (e) {
-    const code = (e && (e.errorCode || e.name)) || "";
-    if (/interaction|login_required|consent_required|no_tokens|InteractionRequired|refresh_token/i.test(code)) {
-      await pca.acquireTokenRedirect({ scopes: SCOPES, account });
-      return new Promise(() => {});
-    }
+    if (needsInteraction(e)) { await pca.acquireTokenRedirect({ scopes, account }); return new Promise(() => {}); }
     throw e;
   }
 }
-async function gfetch(path, opts = {}) {
-  const token = await getToken();
+async function gfetch(path, opts = {}, scopes) {
+  const token = await getToken(scopes);
+  const isBlob = opts.body instanceof Blob;
   let res;
   try {
     res = await fetch(GRAPH + path, { ...opts, headers: { Authorization: "Bearer " + token,
-      "Content-Type": "application/json", ...(opts.headers || {}) } });
+      ...(isBlob ? {} : { "Content-Type": "application/json" }), ...(opts.headers || {}) } });
   } catch (e) {
     const err = new Error("Pas de connexion internet. Vérifie le réseau puis réessaie."); err.network = true; throw err;
   }
@@ -252,15 +295,15 @@ async function gfetch(path, opts = {}) {
     try { const j = await res.json(); code = j.error?.code || ""; msg = j.error?.message || ""; } catch (_) {}
     const err = new Error(graphMessage(res.status, code, msg)); err.status = res.status; err.code = code; throw err;
   }
-  if (res.status === 204) return null;
+  if (res.status === 204 || res.status === 202) return null;
   const txt = await res.text();
   return txt ? JSON.parse(txt) : null;
 }
 function graphMessage(status, code, msg) {
   if (status === 401) return "Session expirée : reconnecte-toi.";
-  if (status === 403 || /accessDenied/i.test(code)) return "Accès refusé au fichier Excel. Demande au bureau de te le partager en modification.";
-  if (status === 404) return "Fichier, tableau ou onglet introuvable (" + (msg || code) + ").";
-  if (status === 409 || status === 423 || /locked|EditModeCannotAcquireLock/i.test(code + msg))
+  if (status === 403 || /accessDenied/i.test(code)) return "Accès refusé. Demande au bureau de te partager le fichier ou le dossier en modification.";
+  if (status === 404) return "Fichier, dossier, tableau ou onglet introuvable (" + (msg || code) + ").";
+  if (status === 423 || /locked|EditModeCannotAcquireLock/i.test(code + msg))
     return "Le fichier Excel est verrouillé (ouvert dans Excel sans enregistrement automatique ?). Réessaie dans un instant.";
   if (status === 429 || status === 503 || status === 504) return "Microsoft est très sollicité. Réessaie dans quelques secondes.";
   return "Erreur Microsoft " + status + (msg ? " : " + msg : "");
@@ -269,12 +312,38 @@ function shareId(url) {
   const b64 = btoa(unescape(encodeURIComponent(url.trim())));
   return "u!" + b64.replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
 }
+async function resolveShare(url) {
+  const it = await gfetch("/shares/" + shareId(url) + "/driveItem?$select=id,name,webUrl,parentReference",
+    { headers: { Prefer: "redeemSharingLinkIfNecessary" } });
+  return { driveId: it.parentReference.driveId, id: it.id, webUrl: it.webUrl, name: it.name };
+}
 async function resolveFile() {
   if (driveRef) return driveRef;
-  const it = await gfetch("/shares/" + shareId(CONFIG.fichierExcel) + "/driveItem?$select=id,name,webUrl,parentReference",
-    { headers: { Prefer: "redeemSharingLinkIfNecessary" } });
-  driveRef = { base: `/drives/${it.parentReference.driveId}/items/${it.id}/workbook`, webUrl: it.webUrl, name: it.name };
+  const it = await resolveShare(CONFIG.fichierExcel);
+  driveRef = { base: `/drives/${it.driveId}/items/${it.id}/workbook`, webUrl: it.webUrl, name: it.name };
   return driveRef;
+}
+async function resolvePhotoRoot() {
+  if (!photoRoot) photoRoot = await resolveShare(CONFIG.dossierPhotos);
+  return photoRoot;
+}
+async function photoFolder(name, create) {
+  if (folderCache[name]) return folderCache[name];
+  const root = await resolvePhotoRoot();
+  const byPath = `/drives/${root.driveId}/items/${root.id}:/${encodeURIComponent(name)}?$select=id,webUrl`;
+  try {
+    return (folderCache[name] = await gfetch(byPath));
+  } catch (e) {
+    if (e.status !== 404 || !create) { if (e.status === 404) return null; throw e; }
+  }
+  try {
+    const f = await gfetch(`/drives/${root.driveId}/items/${root.id}/children`, { method: "POST",
+      body: JSON.stringify({ name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) });
+    return (folderCache[name] = { id: f.id, webUrl: f.webUrl });
+  } catch (e) {
+    if (e.status === 409) return (folderCache[name] = await gfetch(byPath));
+    throw e;
+  }
 }
 function parseAddress(addr) {
   const i = addr.lastIndexOf("!");
@@ -292,14 +361,17 @@ const GraphSource = {
   },
   async load() {
     const f = await resolveFile();
-    const [tab, users, listes] = await Promise.all([
+    const [tab, users, listes, sheets] = await Promise.all([
       gfetch(`${f.base}/tables/${enc(CONFIG.tableauSuivi)}/range?$select=address,values`),
       gfetch(`${f.base}/tables/${enc(CONFIG.tableauUtilisateurs)}/range?$select=values`),
-      gfetch(`${f.base}/worksheets/${enc(CONFIG.feuilleListes)}/usedRange(valuesOnly=true)?$select=values`).catch(() => null)
+      gfetch(`${f.base}/worksheets/${enc(CONFIG.feuilleListes)}/usedRange(valuesOnly=true)?$select=values`).catch(() => null),
+      gfetch(`${f.base}/worksheets?$select=name`).catch(() => ({ value: [] }))
     ]);
+    const ps = (sheets.value || []).find(w => norm(w.name) === norm(CONFIG.feuilleParametres));
+    const params = ps ? await gfetch(`${f.base}/worksheets/${enc(ps.name)}/usedRange(valuesOnly=true)?$select=values`).catch(() => null) : null;
     const a = parseAddress(tab.address);
     return { values: tab.values, sheet: a.sheet, startCol: a.startCol, startRow: a.startRow,
-             users: users.values, listes: listes ? listes.values : null, fileUrl: f.webUrl };
+             users: users.values, listes: listes ? listes.values : null, params: params ? params.values : null, fileUrl: f.webUrl };
   },
   async readRow(rowNum) {
     const f = await resolveFile();
@@ -307,19 +379,51 @@ const GraphSource = {
     const r = await gfetch(`${f.base}/worksheets/${enc(S.sheet)}/range(address='${first}${rowNum}:${last}${rowNum}')?$select=values`);
     return r.values[0];
   },
-  async writeCells(rowNum, cells) {   // cells: [{col: index dans le tableau, value}]
+  async writeCells(rowNum, cells) {   // cells : [{col, value}] ou [{col, formula}]
     const f = await resolveFile();
-    cells.sort((x, y) => x.col - y.col);
-    const groups = [];
-    for (const c of cells) {
+    const url = (c1, c2) => `${f.base}/worksheets/${enc(S.sheet)}/range(address='${colLetter(S.startCol + c1)}${rowNum}:${colLetter(S.startCol + c2)}${rowNum}')`;
+    for (const c of cells.filter(c => c.formula))
+      await gfetch(url(c.col, c.col), { method: "PATCH", body: JSON.stringify({ formulas: [[c.formula]] }) });
+    const vals = cells.filter(c => !c.formula).sort((x, y) => x.col - y.col), groups = [];
+    for (const c of vals) {
       const g = groups[groups.length - 1];
       if (g && c.col === g.end + 1) { g.vals.push(c.value); g.end = c.col; } else groups.push({ start: c.col, end: c.col, vals: [c.value] });
     }
-    for (const g of groups) {
-      const addr = colLetter(S.startCol + g.start) + rowNum + ":" + colLetter(S.startCol + g.end) + rowNum;
-      await gfetch(`${f.base}/worksheets/${enc(S.sheet)}/range(address='${addr}')`,
-        { method: "PATCH", body: JSON.stringify({ values: [g.vals] }) });
-    }
+    for (const g of groups)
+      await gfetch(url(g.start, g.end), { method: "PATCH", body: JSON.stringify({ values: [g.vals] }) });
+  },
+  async listPhotos(name) {
+    const folder = await photoFolder(name, false);
+    if (!folder) return { items: [], folderUrl: null };
+    const root = await resolvePhotoRoot();
+    const r = await gfetch(`/drives/${root.driveId}/items/${folder.id}/children?$top=200&$expand=thumbnails`);
+    const items = (r.value || []).filter(i => i.file && /^image\//.test(i.file.mimeType || ""))
+      .map(i => { const t = (i.thumbnails && i.thumbnails[0]) || {};
+        return { id: i.id, name: i.name, kind: kindOf(i.name), webUrl: i.webUrl, thumb: (t.medium || t.large || t.small || {}).url || null }; })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { items, folderUrl: folder.webUrl };
+  },
+  async uploadPhoto(name, fileName, blob) {
+    const folder = await photoFolder(name, true), root = await resolvePhotoRoot();
+    const it = await gfetch(`/drives/${root.driveId}/items/${folder.id}:/${enc(fileName)}:/content`,
+      { method: "PUT", body: blob, headers: { "Content-Type": "image/jpeg" } });
+    return { id: it.id, name: it.name, webUrl: it.webUrl };
+  },
+  async deletePhoto(name, item) {
+    const root = await resolvePhotoRoot();
+    await gfetch(`/drives/${root.driveId}/items/${item.id}`, { method: "DELETE" });
+  },
+  async photoBlob(item) {
+    const root = await resolvePhotoRoot();
+    const meta = await gfetch(`/drives/${root.driveId}/items/${item.id}`);
+    const url = meta["@microsoft.graph.downloadUrl"];
+    let res;
+    try { res = await fetch(url); } catch (_) { throw new Error("Téléchargement de la photo impossible (réseau)."); }
+    if (!res.ok) throw new Error("Téléchargement de la photo impossible (" + res.status + ").");
+    return res.blob();
+  },
+  async sendMail(message) {
+    await gfetch("/me/sendMail", { method: "POST", body: JSON.stringify({ message, saveToSentItems: true }) }, MAIL_SCOPES);
   }
 };
 
@@ -330,18 +434,18 @@ function demoValues() {
   const t = startOfDay(new Date());
   const serial = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) + 25569);
   const H = [COL.date, COL.interv, COL.adresse, COL.porte, COL.typeLog, COL.locataire, COL.ordre, COL.presta, COL.cle,
-             COL.statut, COL.motif, COL.remarque, COL.majPar, COL.majLe];
-  const r = (d, i, a, p, tl, l, o, pr, c, s, m = "", rem = "", par = "", le = "") =>
-    [serial(addDays(t, d)), i, a, p, tl, l, o, pr, c, s, m, rem, par, le];
+             COL.statut, COL.motif, COL.remarque, COL.majPar, COL.majLe, COL.photos, COL.validePar, COL.mailLe];
+  const r = (d, i, a, p, tl, l, o, pr, c, s, m = "", rem = "", par = "", le = "", ph = "", vp = "", ml = "") =>
+    [serial(addDays(t, d)), i, a, p, tl, l, o, pr, c, s, m, rem, par, le, ph, vp, ml];
   return [H,
-    r(-1, "Svetlana", "12 rue des Lilas, Strasbourg", "Bât. A – 2e – porte 21", "F3", "DUPONT", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "", "Svetlana", "hier 10:42"),
+    r(-1, "Svetlana", "12 rue des Lilas, Strasbourg", "Bât. A – 2e – porte 21", "F3", "DUPONT", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "", "Svetlana", "hier 10:42", "", "Romain", "hier 17:05"),
     r(-1, "Svetlana", "5 rue du Rhin, Strasbourg", "P05", "F4", "MARTIN", "2 - En deuxième", "Nettoyage + désencombrement", "Protim à récupérer", "Problème", "Logement occupé", "Locataire encore présent", "Svetlana", "hier 14:05"),
     r(0, "Svetlana", "8 rue Cranach, Strasbourg", "P09 E4", "F3", "BERNARD", "1 - En premier", "Nettoyage logement + balcon", "BBNE", "En cours", "", "", "Svetlana", ""),
     r(0, "Svetlana", "14 rue de la Tuilerie, Strasbourg", "P07", "F2", "PETIT", "2 - En deuxième", "Nettoyage logement seul", "Spéciale à récupérer", "À faire"),
     r(0, "Svetlana", "2 rue Léon Blum, Strasbourg", "P005", "Studio / F1", "ROBERT", "3 - En troisième", "Nettoyage logement seul", "BBNE", "À faire"),
     r(0, "Nicolas", "11 rue de Genève, Strasbourg", "P11", "F3", "RICHARD", "1 - En premier", "Nettoyage + désencombrement", "Protim à récupérer", "À faire"),
     r(0, "Nicolas", "69 rue du Rhin, Strasbourg", "P06", "F5 et +", "DURAND", "2 - En deuxième", "Nettoyage logement + balcon", "BBNE", "Annulé", "", "Annulé par le bailleur", "Romain", ""),
-    r(0, "Mickael", "38 rue de Wattwiller, Strasbourg", "P03", "F3", "LEROY", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "", "Mickael", ""),
+    r(0, "Mickael", "38 rue de Wattwiller, Strasbourg", "P03", "F3", "LEROY", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "RAS", "Mickael", ""),
     r(1, "Svetlana", "6 rue Paracelse, Strasbourg", "P5", "F3", "MOREAU", "1 - En premier", "Nettoyage + désencombrement", "BBNE", "À faire"),
     r(1, "Nicolas", "14 rue de la Fontaine, Strasbourg", "P74", "F4", "SIMON", "1 - En premier", "Nettoyage logement seul", "Spéciale à récupérer", "À faire"),
     r(2, "Mickael", "9 rue de Mulhouse, Strasbourg", "P52", "F3", "LAURENT", "1 - En premier", "Nettoyage logement + balcon", "Protim à récupérer", "À faire")
@@ -349,7 +453,7 @@ function demoValues() {
 }
 const DEMO_USERS = [["Email", "Nom", "Rôle"], ["svetlana@demo", "Svetlana", "Intervenant"], ["nicolas@demo", "Nicolas", "Intervenant"],
                     ["mickael@demo", "Mickael", "Intervenant"], ["romain@demo", "Romain", "Bureau"]];
-let demoData = null;
+let demoData = null; const demoPhotos = {}; let demoSeq = 1;
 const DemoSource = {
   async me() {
     const sel = sessionStorage.getItem("demoUser") || "svetlana@demo";
@@ -359,19 +463,38 @@ const DemoSource = {
     if (!demoData) demoData = demoValues();
     await new Promise(r => setTimeout(r, 250));
     return { values: demoData.map(r => r.slice()), sheet: "Suivi", startCol: 0, startRow: 1, users: DEMO_USERS,
-             listes: [["Statut", "Motif du problème"], ...MOTIFS_DEFAUT.map((m, i) => [STATUTS_DEFAUT[i] || "", m])], fileUrl: null };
+             listes: [["Statut", "Motif du problème"], ...MOTIFS_DEFAUT.map((m, i) => [STATUTS_DEFAUT[i] || "", m])],
+             params: [["Paramètre", "Valeur"], ["Email client", "client@exemple.fr"], ["Email en copie", ""], ["Signature", "Romain\nPresta'terre"]],
+             fileUrl: null };
   },
   async readRow(rowNum) { return demoData[rowNum - 1].slice(); },
   async writeCells(rowNum, cells) {
-    await new Promise(r => setTimeout(r, 400));
-    for (const c of cells) demoData[rowNum - 1][c.col] = c.value;
-  }
+    await new Promise(r => setTimeout(r, 300));
+    for (const c of cells) demoData[rowNum - 1][c.col] = c.formula ? (c.formula.match(/,"([^"]*)"\)$/) || [, ""])[1] : c.value;
+  },
+  async listPhotos(name) {
+    await new Promise(r => setTimeout(r, 150));
+    return { items: (demoPhotos[name] || []).map(p => ({ ...p })), folderUrl: null };
+  },
+  async uploadPhoto(name, fileName, blob) {
+    await new Promise(r => setTimeout(r, 300));
+    const it = { id: "p" + demoSeq++, name: fileName, kind: kindOf(fileName), blob, thumb: URL.createObjectURL(blob), webUrl: null };
+    (demoPhotos[name] = demoPhotos[name] || []).push(it);
+    return it;
+  },
+  async deletePhoto(name, item) { demoPhotos[name] = (demoPhotos[name] || []).filter(p => p.id !== item.id); },
+  async photoBlob(item) { const p = Object.values(demoPhotos).flat().find(x => x.id === item.id); return p.blob; },
+  async sendMail(message) { await new Promise(r => setTimeout(r, 500)); window.__demoMail = message; }
 };
 let SRC = null;
 
 /* =====================================================================
    Chargement des données
    ===================================================================== */
+function makeKey(raw, idx) {
+  return ["date", "interv", "adresse", "porte"].map(k => idx[k] === undefined ? "" : norm(raw[idx[k]])).join("|");
+}
+const keyOf = raw => makeKey(raw, S.colIdx);
 function buildRows(d) {
   const headers = d.values[0].map(str);
   const idx = {};
@@ -393,15 +516,13 @@ function buildRows(d) {
       date: toDate(get("date")), interv: str(get("interv")), adresse: str(get("adresse")), porte: str(get("porte")),
       typeLog: str(get("typeLog")), locataire: str(get("locataire")), ordre: str(get("ordre")), presta: str(get("presta")),
       cle: str(get("cle")), statut: str(get("statut")) || "À faire", motif: str(get("motif")), remarque: str(get("remarque")),
-      majPar: str(get("majPar")), majLe: get("majLe")
+      majPar: str(get("majPar")), majLe: get("majLe"), photosCount: parseInt(str(get("photos")), 10) || 0,
+      validePar: str(get("validePar")), mailLe: get("mailLe")
     });
   }
-  // Utilisateurs
   const uh = (d.users[0] || []).map(norm);
   const ui = { email: uh.indexOf("email"), nom: uh.indexOf("nom"), role: uh.findIndex(h => h.startsWith("role")) };
-  const users = d.users.slice(1).map(r => ({ email: norm(r[ui.email]), nom: str(r[ui.nom]), role: norm(r[ui.role]) }))
-    .filter(u => u.email);
-  // Listes
+  const users = d.users.slice(1).map(r => ({ email: norm(r[ui.email]), nom: str(r[ui.nom]), role: norm(r[ui.role]) })).filter(u => u.email);
   let statuts = STATUTS_DEFAUT, motifs = MOTIFS_DEFAUT;
   if (d.listes && d.listes.length) {
     const lh = d.listes[0].map(norm);
@@ -409,7 +530,14 @@ function buildRows(d) {
     statuts = colVals(COL.statut) || statuts; motifs = colVals(COL.motif) || motifs;
     if (!statuts.length) statuts = STATUTS_DEFAUT;
   }
-  return { headers, idx, rows, users, statuts, motifs };
+  const params = {};
+  for (const r of (d.params || [])) {
+    const k = norm(r[0]), v = r[1] === null || r[1] === undefined ? "" : String(r[1]).trim();
+    if (k.startsWith("email client") || k === "destinataire") params.emailClient = v;
+    else if (k.includes("copie") || k === "cc") params.emailCC = v;
+    else if (k.startsWith("signature")) params.signature = v;
+  }
+  return { headers, idx, rows, users, statuts, motifs, params };
 }
 async function loadData(silent) {
   if (S.loading) return;
@@ -418,61 +546,192 @@ async function loadData(silent) {
     const d = await SRC.load();
     const b = buildRows(d);
     Object.assign(S, { headers: b.headers, colIdx: b.idx, rows: b.rows, users: b.users, statuts: b.statuts, motifs: b.motifs,
-                       sheet: d.sheet, startCol: d.startCol, startRow: d.startRow, fileUrl: d.fileUrl, lastLoad: new Date(), loadErr: null });
+                       params: b.params, sheet: d.sheet, startCol: d.startCol, startRow: d.startRow, fileUrl: d.fileUrl,
+                       lastLoad: new Date(), loadErr: null });
     identify();
   } catch (e) {
     S.loadErr = e.message || String(e);
   } finally {
     S.loading = false; render();
   }
+  if (S.me && S.me.bureau && S.mode === "live" && S.mailConsent === null) checkMailConsent();
 }
 function identify() {
   const u = S.users.find(x => x.email === S.account.email || x.email === S.account.upn);
   S.me = u ? { email: u.email, nom: u.nom, bureau: u.role.startsWith("bureau") } : null;
 }
+async function checkMailConsent() {
+  try { await pca.acquireTokenSilent({ scopes: MAIL_SCOPES, account: pca.getActiveAccount() }); S.mailConsent = "ok"; }
+  catch (e) { S.mailConsent = "needed"; }
+}
 
 /* =====================================================================
-   Enregistrement d'une réponse
+   Écriture dans Excel
    ===================================================================== */
-function makeKey(raw, idx) {
-  return ["date", "interv", "adresse", "porte"].map(k => idx[k] === undefined ? "" : norm(raw[idx[k]])).join("|");
+async function locateRow(row) {
+  const cur = S.rows.find(r => r.id === row.id) || row;
+  const fresh = await SRC.readRow(cur.rowNum);
+  if (keyOf(fresh) === keyOf(cur.raw)) return cur.rowNum;
+  await loadData(true);
+  const again = S.rows.find(r => r.id === row.id);
+  if (!again) throw new Error("Ce logement a été modifié ou déplacé dans Excel par le bureau. La liste a été actualisée : vérifie puis recommence.");
+  return again.rowNum;
 }
-const keyOf = raw => makeKey(raw, S.colIdx);
-
+function patchRow(row, cells, extra) {
+  const r = S.rows.find(x => x.id === row.id);
+  if (!r) return;
+  for (const c of cells) r.raw[c.col] = c.formula ? (c.formula.match(/,"([^"]*)"\)$/) || [, ""])[1] : c.value;
+  Object.assign(r, extra);
+}
 async function save(row) {
   const d = S.draft;
   if (isProbleme(d.statut) && !d.motif) { S.err = "Choisis le motif du problème."; render(); return; }
   S.saving = true; S.err = null; render();
   try {
-    // 1. Vérifier que la ligne n'a pas bougé dans Excel depuis le chargement
-    let rowNum = row.rowNum;
-    const fresh = await SRC.readRow(rowNum);
-    if (keyOf(fresh) !== keyOf(row.raw)) {
-      await loadData(true);
-      const again = S.rows.find(r => r.id === row.id);
-      if (!again) throw new Error("Ce logement a été modifié ou déplacé dans Excel par le bureau. La liste a été actualisée : vérifie puis recommence.");
-      rowNum = again.rowNum;
-    }
-    // 2. Écrire Statut / Motif / Remarque (+ traçabilité)
-    const cells = [
-      { col: S.colIdx.statut, value: d.statut },
-    ];
+    const rowNum = await locateRow(row);
+    const cells = [{ col: S.colIdx.statut, value: d.statut }];
     if (S.colIdx.motif !== undefined) cells.push({ col: S.colIdx.motif, value: isProbleme(d.statut) ? d.motif : "" });
     if (S.colIdx.remarque !== undefined) cells.push({ col: S.colIdx.remarque, value: d.remarque.trim() });
     if (S.colIdx.majPar !== undefined) cells.push({ col: S.colIdx.majPar, value: S.me.nom || S.account.displayName });
     if (S.colIdx.majLe !== undefined) cells.push({ col: S.colIdx.majLe, value: horodatage() });
     await SRC.writeCells(rowNum, cells);
-    // 3. Mettre à jour l'écran
-    const r = S.rows.find(x => x.id === row.id) || row;
-    r.statut = d.statut; r.motif = isProbleme(d.statut) ? d.motif : ""; r.remarque = d.remarque.trim();
-    r.majPar = S.me.nom; r.majLe = "à l'instant";
-    for (const c of cells) r.raw[c.col] = c.value;
-    S.openId = null; S.draft = null;
+    patchRow(row, cells, { statut: d.statut, motif: isProbleme(d.statut) ? d.motif : "", remarque: d.remarque.trim(), majPar: S.me.nom, majLe: "à l'instant" });
+    if (S.me.bureau && isFait(d.statut)) { S.draft = { statut: d.statut, motif: "", remarque: d.remarque.trim() }; }
+    else { S.openId = null; S.draft = null; }
     toast(S.mode === "demo" ? "Enregistré (démonstration)" : "Enregistré dans le fichier Excel");
   } catch (e) {
     S.err = e.message || String(e);
   } finally {
     S.saving = false; render();
+  }
+}
+
+/* =====================================================================
+   Photos
+   ===================================================================== */
+function phState(r) { const n = photoFolderName(r); return S.ph[n] || (S.ph[n] = { status: "idle", items: [] }); }
+async function ensurePhotos(r, force) {
+  if (!photosEnabled()) return;
+  const st = phState(r);
+  if (st.status === "loading") return st.promise;
+  if (!force && st.status === "ok") return;
+  st.status = "loading"; st.err = null; renderBoxes();
+  st.promise = (async () => {
+    try {
+      const res = await SRC.listPhotos(photoFolderName(r));
+      const rank = k => k === "avant" ? 0 : k === "apres" ? 1 : 2;
+      st.items = res.items.sort((x, y) => rank(x.kind) - rank(y.kind) || x.name.localeCompare(y.name));
+      st.folderUrl = res.folderUrl; st.status = "ok";
+    } catch (e) { st.status = "err"; st.err = e.message || String(e); }
+    renderBoxes();
+  })();
+  return st.promise;
+}
+async function addPhotos(r, kind, files) {
+  const st = phState(r); st.err = null;
+  let done = 0;
+  try {
+    for (let i = 0; i < files.length; i++) {
+      st.uploading = `${i + 1}/${files.length}`; renderBoxes();
+      let blob;
+      try { blob = await compressImage(files[i]); } catch (_) { throw new Error("Cette image n'a pas pu être lue (format non pris en charge)."); }
+      const it = await SRC.uploadPhoto(photoFolderName(r), `${kind}_${stamp()}_${Math.random().toString(36).slice(2, 5)}.jpg`, blob);
+      localThumbs[it.id] = URL.createObjectURL(blob);
+      done++;
+    }
+    toast(done > 1 ? `${done} photos enregistrées` : "Photo enregistrée");
+  } catch (e) {
+    st.err = (done ? done + " photo(s) envoyée(s), puis erreur : " : "") + (e.message || String(e));
+  } finally {
+    st.uploading = null;
+    await ensurePhotos(r, true);
+    if (done) updatePhotoCell(r).catch(e => console.warn("Compteur photos non mis à jour :", e));
+  }
+}
+async function deletePhoto(r, item) {
+  if (!confirm("Supprimer cette photo ?")) return;
+  const st = phState(r); st.err = null;
+  try {
+    await SRC.deletePhoto(photoFolderName(r), item);
+    st.items = st.items.filter(i => i.id !== item.id);
+    if (S.mail) S.mail.selected.delete(item.id);
+    renderBoxes();
+    updatePhotoCell(r).catch(e => console.warn(e));
+  } catch (e) { st.err = e.message || String(e); renderBoxes(); }
+}
+async function updatePhotoCell(r) {
+  if (S.colIdx.photos === undefined) return;
+  const st = phState(r); if (st.status !== "ok") return;
+  const n = st.items.length, label = n ? n + (n > 1 ? " photos" : " photo") : "";
+  const rowNum = await locateRow(r);
+  const url = st.folderUrl || "";
+  const cell = n && url && url.length < 250 && !url.includes('"')
+    ? { col: S.colIdx.photos, formula: `=HYPERLINK("${url}","${label}")` }
+    : { col: S.colIdx.photos, value: label };
+  await SRC.writeCells(rowNum, [cell]);
+  patchRow(r, [cell], { photosCount: n });
+}
+
+/* =====================================================================
+   Validation bureau + mail au client
+   ===================================================================== */
+function defaultSubject(r) {
+  return `Logement terminé – ${r.adresse}${r.porte ? " – porte " + r.porte : ""}${r.date ? " – " + r.date.toLocaleDateString("fr-FR") : ""}`;
+}
+function defaultBody(r, withPhotos) {
+  const L = ["Bonjour,", "", "Nous vous confirmons la fin de l'intervention suivante :", ""];
+  const add = (k, v) => { if (v) L.push(k + " : " + v); };
+  add("Adresse", r.adresse); add("Porte", r.porte); add("Type de logement", r.typeLog); add("Locataire", r.locataire);
+  add("Prestation", r.presta); add("Date d'intervention", r.date ? r.date.toLocaleDateString("fr-FR") : "");
+  if (r.remarque) L.push("", "Remarque : " + r.remarque);
+  if (withPhotos) L.push("", "Vous trouverez en pièces jointes les photos avant et après l'intervention.");
+  L.push("", "Cordialement,", "", S.params.signature || S.account.displayName || S.me.nom);
+  return L.join("\n");
+}
+async function openMail(r) {
+  await ensurePhotos(r);
+  const st = phState(r);
+  S.mail = { rowId: r.id, subject: defaultSubject(r), body: defaultBody(r, st.items.length > 0),
+             selected: new Set(st.items.map(i => i.id)), init: st.status === "ok", sending: false,
+             err: S.params.emailClient ? null : "Adresse du client manquante : remplis « Email client » dans l'onglet Paramètres du fichier Excel, puis Actualiser." };
+  renderBoxes();
+}
+async function sendClientMail(r) {
+  const m = S.mail; if (!m || m.sending) return;
+  if (!addrs(S.params.emailClient).length) { m.err = "Adresse du client manquante ou invalide (onglet Paramètres)."; renderBoxes(); return; }
+  if (!m.subject.trim()) { m.err = "L'objet du mail est vide."; renderBoxes(); return; }
+  m.sending = true; m.err = null; renderBoxes();
+  try {
+    const st = phState(r);
+    const chosen = st.items.filter(it => m.selected.has(it.id));
+    const attachments = []; let total = 0, nA = 0, nP = 0, nX = 0;
+    for (const it of chosen) {
+      const blob = await SRC.photoBlob(it);
+      const b64 = await blobToBase64(blob);
+      total += b64.length;
+      if (total > MAIL_MAX_B64) throw new Error("Les photos cochées sont trop lourdes pour un seul mail (4 Mo maximum). Décoche-en quelques-unes.");
+      const lab = it.kind === "apres" ? "apres_" + (++nP) : it.kind === "avant" ? "avant_" + (++nA) : "photo_" + (++nX);
+      attachments.push({ "@odata.type": "#microsoft.graph.fileAttachment", name: lab + ".jpg", contentType: blob.type || "image/jpeg", contentBytes: b64 });
+    }
+    await SRC.sendMail({ subject: m.subject.trim(), body: { contentType: "Text", content: m.body },
+                         toRecipients: addrs(S.params.emailClient), ccRecipients: addrs(S.params.emailCC), attachments });
+    S.mail = null;
+    const cells = [];
+    if (S.colIdx.validePar !== undefined) cells.push({ col: S.colIdx.validePar, value: S.me.nom });
+    if (S.colIdx.mailLe !== undefined) cells.push({ col: S.colIdx.mailLe, value: horodatage() });
+    try {
+      if (cells.length) {
+        const rowNum = await locateRow(r);
+        await SRC.writeCells(rowNum, cells);
+        patchRow(r, cells, { validePar: S.me.nom, mailLe: "à l'instant" });
+        toast(S.mode === "demo" ? "Mail simulé (démonstration) – " + attachments.length + " photo(s)" : "Mail envoyé au client");
+      } else toast("Mail envoyé (ajoute les colonnes « Validé par » et « Mail client envoyé le » pour le tracer)");
+    } catch (e) { toast("Mail envoyé, mais non inscrit dans Excel : " + (e.message || e)); }
+    S.openId = null; S.draft = null;
+    render();
+  } catch (e) {
+    if (S.mail) { S.mail.sending = false; S.mail.err = e.message || String(e); }
+    renderBoxes();
   }
 }
 
@@ -497,6 +756,7 @@ function tabRows(rows, tab) {
   if (tab === "today") return rows.filter(r => r.date && +r.date === +t).sort(sorter(1));
   if (tab === "next") return rows.filter(r => !r.date || r.date > t).sort(sorter(1));
   if (tab === "past") return rows.filter(r => r.date && r.date < t && r.date >= past).sort(sorter(-1));
+  if (tab === "valider") return rows.filter(r => isFait(r.statut) && !str(r.mailLe)).sort(sorter(-1));
   if (tab === "pb") return rows.filter(r => isProbleme(r.statut)).sort(sorter(-1));
   return rows;
 }
@@ -516,7 +776,7 @@ function demoBanner() {
   if (S.mode !== "demo") return null;
   const cur = sessionStorage.getItem("demoUser") || "svetlana@demo";
   return el("div", { class: "banner" },
-    (CONFIG.clientId ? "Mode démonstration" : "Configuration non renseignée : mode démonstration") + " — données fictives, rien n'est écrit dans Excel. Voir comme :",
+    (CONFIG.clientId ? "Mode démonstration" : "Configuration non renseignée : mode démonstration") + " — données fictives, rien n'est écrit dans Excel ni envoyé. Voir comme :",
     el("select", { onchange: e => { sessionStorage.setItem("demoUser", e.target.value); start(); } },
       DEMO_USERS.slice(1).map(u => el("option", { value: u[0], selected: u[0] === cur }, u[1] + " (" + u[2].toLowerCase() + ")"))));
 }
@@ -524,8 +784,10 @@ function card(r) {
   const open = S.openId === r.id, sc = statutClass(r.statut);
   const meta1 = [r.porte && ["Porte ", r.porte], r.typeLog && [r.typeLog], r.locataire && ["Locataire ", r.locataire]].filter(Boolean);
   const meta2 = [r.presta && [r.presta], r.cle && ["Clé : ", r.cle]].filter(Boolean);
-  const join = parts => parts.flatMap((p, i) => [i ? " · " : "", p.length === 2 ? [p[0], el("b", null, p[1])] : p[0]]);
-  const c = el("div", { class: "card s-" + sc },
+  const join = parts => parts.map((p, i) => [i ? " · " : "", p.length === 2 ? [p[0], el("b", null, p[1])] : p[0]]);
+  const mailPill = S.me.bureau && isFait(r.statut)
+    ? (str(r.mailLe) ? el("span", { class: "pill p-mail" }, "Mail envoyé") : el("span", { class: "pill p-valider" }, "À valider")) : null;
+  return el("div", { class: "card s-" + sc },
     el("button", { class: "card-head", "aria-expanded": open ? "true" : "false", onclick: () => toggle(r) },
       el("div", { class: "ordre", title: r.ordre || "Ordre non précisé" }, ordreNum(r.ordre) < 99 ? String(ordreNum(r.ordre)) : "–"),
       el("div", { class: "card-body" },
@@ -533,22 +795,90 @@ function card(r) {
         meta1.length ? el("div", { class: "meta" }, join(meta1)) : null,
         meta2.length ? el("div", { class: "meta" }, join(meta2)) : null,
         el("div", { class: "line-pill" },
-          el("span", { class: "pill p-" + sc }, r.statut),
+          el("span", { class: "pill p-" + sc }, r.statut), mailPill,
           r.motif && isProbleme(r.statut) ? el("span", { class: "small" }, r.motif) : null,
           S.me.bureau && r.interv ? el("span", { class: "small" }, "· " + r.interv) : null,
-          S.tab === "pb" && r.date ? el("span", { class: "small" }, "· " + r.date.toLocaleDateString("fr-FR")) : null),
+          r.photosCount ? el("span", { class: "small" }, "· " + r.photosCount + (r.photosCount > 1 ? " photos" : " photo")) : null,
+          (S.tab === "pb" || S.tab === "valider") && r.date ? el("span", { class: "small" }, "· " + r.date.toLocaleDateString("fr-FR")) : null),
         !open && r.remarque ? el("div", { class: "rem" }, r.remarque) : null
       )
     ),
     open ? editor(r) : null
   );
-  return c;
 }
 function toggle(r) {
-  if (S.saving) return;
-  if (S.openId === r.id) { S.openId = null; S.draft = null; S.err = null; }
-  else { S.openId = r.id; S.draft = { statut: r.statut, motif: r.motif, remarque: r.remarque }; S.err = null; }
+  if (S.saving || (S.mail && S.mail.sending)) return;
+  S.mail = null;
+  if (S.openId === r.id) { S.openId = null; S.draft = null; S.err = null; render(); return; }
+  S.openId = r.id; S.draft = { statut: r.statut, motif: r.motif, remarque: r.remarque }; S.err = null;
   render();
+  ensurePhotos(r);
+}
+function photoBox(r) {
+  if (!photosEnabled()) return el("div", { id: "photobox" });
+  const st = phState(r);
+  const tiles = st.items.map(it => {
+    const src = localThumbs[it.id] || it.thumb;
+    const pic = src ? el("img", { src, alt: kindLabel(it.kind), loading: "lazy" }) : el("span", { class: "ph-ph" }, "Photo");
+    return el("div", { class: "ph" },
+      it.webUrl ? el("a", { href: it.webUrl, target: "_blank", rel: "noopener" }, pic) : pic,
+      el("span", { class: "ph-k" }, kindLabel(it.kind)),
+      st.uploading ? null : el("button", { class: "ph-x", "aria-label": "Supprimer la photo", onclick: () => deletePhoto(r, it) }, "×"));
+  });
+  const pick = (kind, label) => el("label", { class: "btn-ph" + (st.uploading ? " dis" : "") }, label,
+    el("input", { type: "file", accept: "image/*", multiple: true, disabled: !!st.uploading,
+                  onchange: e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) addPhotos(r, kind, f); } }));
+  return el("div", { id: "photobox" },
+    el("div", { class: "lbl" }, "Photos" + (st.items.length ? " (" + st.items.length + ")" : "")),
+    st.err ? el("div", { class: "err", role: "alert" }, st.err) : null,
+    st.status === "loading" && !st.items.length ? el("div", { class: "small", style: "margin-bottom:8px" }, "Chargement des photos…") : null,
+    tiles.length ? el("div", { class: "ph-grid" }, tiles) : (st.status === "ok" ? el("div", { class: "small", style: "margin-bottom:8px" }, "Aucune photo pour ce logement.") : null),
+    st.uploading ? el("div", { class: "info" }, "Envoi de la photo " + st.uploading + "…") : null,
+    el("div", { class: "ph-btns" }, pick("avant", "Photo avant"), pick("apres", "Photo après")),
+    el("div", { class: "small" }, "Les photos sont enregistrées dès leur envoi."),
+    el("div", { class: "sep" }));
+}
+function mailBox(r) {
+  if (!S.me.bureau || !isFait(r.statut)) return el("div", { id: "mailbox" });
+  const m = S.mail && S.mail.rowId === r.id ? S.mail : null;
+  const head = [el("div", { class: "sep" }), el("div", { class: "lbl" }, "Client")];
+  if (!m) return el("div", { id: "mailbox" }, head,
+    el("div", { class: "small", style: "margin-bottom:8px" }, str(r.mailLe)
+      ? "Mail envoyé au client " + fmtMaj(r.mailLe) + (r.validePar ? " par " + r.validePar : "") + "."
+      : "Logement terminé : vérifie les photos puis valide."),
+    el("button", { class: "btn btn-mail", onclick: () => openMail(r) }, str(r.mailLe) ? "Renvoyer le mail au client" : "Valider et envoyer au client"));
+  const st = phState(r);
+  if (!m.init && st.status === "ok") { st.items.forEach(i => m.selected.add(i.id)); m.init = true; }
+  const subj = el("input", { type: "text", "aria-label": "Objet", oninput: e => { m.subject = e.target.value; } }); subj.value = m.subject;
+  const body = el("textarea", { rows: "13", "aria-label": "Message", oninput: e => { m.body = e.target.value; } }); body.value = m.body;
+  const tiles = st.items.map(it => {
+    const src = localThumbs[it.id] || it.thumb, on = m.selected.has(it.id);
+    return el("div", { class: "ph" + (on ? "" : " off") },
+      src ? el("img", { src, alt: kindLabel(it.kind) }) : el("span", { class: "ph-ph" }, "Photo"),
+      el("span", { class: "ph-k" }, kindLabel(it.kind)),
+      el("input", { type: "checkbox", class: "ph-chk", checked: on, "aria-label": "Joindre cette photo",
+                    onchange: e => { e.target.checked ? m.selected.add(it.id) : m.selected.delete(it.id); renderBoxes(); } }));
+  });
+  return el("div", { id: "mailbox" }, head,
+    m.err ? el("div", { class: "err", role: "alert" }, m.err) : null,
+    S.mode === "live" && S.mailConsent === "needed" ? el("div", { class: "info" },
+      "Première utilisation : Microsoft va te demander l'autorisation d'envoyer des mails depuis ta boîte. ",
+      el("button", { class: "btn btn-sec", style: "margin-top:8px;width:100%", onclick: () => pca.acquireTokenRedirect({ scopes: MAIL_SCOPES, account: pca.getActiveAccount() }) }, "Autoriser l'envoi de mails")) : null,
+    el("div", { class: "mailto" }, el("b", null, "À : "), S.params.emailClient || "—",
+      S.params.emailCC ? [el("br"), el("b", null, "Copie : "), S.params.emailCC] : null),
+    el("div", { class: "lbl" }, "Objet"), subj,
+    el("div", { class: "lbl" }, "Message"), body,
+    el("div", { class: "lbl" }, "Photos jointes (" + m.selected.size + "/" + st.items.length + ")"),
+    tiles.length ? el("div", { class: "ph-grid" }, tiles) : el("div", { class: "small", style: "margin-bottom:10px" }, "Aucune photo : le mail partira sans pièce jointe."),
+    el("div", { class: "actions" },
+      el("button", { class: "btn btn-sec", disabled: m.sending, onclick: () => { S.mail = null; renderBoxes(); } }, "Annuler"),
+      el("button", { class: "btn btn-mail", disabled: m.sending, onclick: () => sendClientMail(r) }, m.sending ? "Envoi…" : "Envoyer au client")));
+}
+function renderBoxes() {   // met à jour les zones photos / mail sans toucher au reste (saisie en cours)
+  const r = S.rows.find(x => x.id === S.openId);
+  if (!r) return;
+  const pb = document.getElementById("photobox"); if (pb) pb.replaceWith(photoBox(r));
+  const mb = document.getElementById("mailbox"); if (mb) mb.replaceWith(mailBox(r));
 }
 function editor(r) {
   const d = S.draft;
@@ -557,8 +887,9 @@ function editor(r) {
     S.motifs.map(m => el("option", { value: m, selected: m === d.motif }, m)));
   const ta = el("textarea", { placeholder: "Remarque (facultatif)", oninput: e => { d.remarque = e.target.value; } });
   ta.value = d.remarque;
-  const maj = (r.majPar || r.majLe) ? el("div", { class: "maj" }, "Dernière mise à jour : " + [r.majPar, fmtMaj(r.majLe)].filter(Boolean).join(", ")) : null;
+  const maj = (r.majPar || r.majLe) ? el("div", { class: "maj" }, "Dernière mise à jour : " + [r.majPar, fmtMaj(r.majLe)].filter(Boolean).join(" ")) : null;
   return el("div", { class: "editor" },
+    photoBox(r),
     S.err ? el("div", { class: "err", role: "alert" }, S.err) : null,
     el("div", { class: "lbl" }, "Statut"),
     el("div", { class: "st-grid" }, S.statuts.map(s =>
@@ -567,9 +898,10 @@ function editor(r) {
     isProbleme(d.statut) ? [el("div", { class: "lbl" }, "Motif du problème"), motifSel] : null,
     el("div", { class: "lbl" }, "Remarque"), ta,
     el("div", { class: "actions" },
-      el("button", { class: "btn btn-sec", onclick: () => toggle(r), disabled: S.saving }, "Annuler"),
+      el("button", { class: "btn btn-sec", onclick: () => toggle(r), disabled: S.saving }, "Fermer"),
       el("button", { class: "btn btn-ok", onclick: () => save(r), disabled: S.saving }, S.saving ? "Enregistrement…" : "Enregistrer")),
-    maj
+    maj,
+    mailBox(r)
   );
 }
 function main() {
@@ -584,15 +916,14 @@ function main() {
 
   const base = visibleRows();
   const tabs = [["today", "Aujourd'hui"], ["next", "À venir"], ["past", "Passés"]];
-  if (S.me.bureau) tabs.push(["pb", "Problèmes"]);
+  if (S.me.bureau) tabs.push(["valider", "À valider"], ["pb", "Problèmes"]);
   const list = tabRows(base, S.tab);
   const out = el("main", null,
     S.loadErr ? el("div", { class: "err" }, S.loadErr) : null,
     el("div", { class: "tabs", role: "tablist" }, tabs.map(([k, label]) =>
       el("button", { class: "tab" + (S.tab === k ? " on" : ""), role: "tab", "aria-selected": S.tab === k ? "true" : "false",
-                     onclick: () => { S.tab = k; S.openId = null; S.draft = null; render(); } },
-        label, el("span", { class: "n" }, String(tabRows(base, k).length)))))
-  );
+                     onclick: () => { S.tab = k; S.openId = null; S.draft = null; S.mail = null; render(); } },
+        label, el("span", { class: "n" }, String(tabRows(base, k).length))))));
   if (S.me.bureau) {
     const noms = [...new Set(S.rows.map(r => r.interv).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     const search = el("input", { type: "search", placeholder: "Rechercher (adresse, porte, locataire…)",
@@ -606,24 +937,9 @@ function main() {
     out.append(el("div", { class: "counts", id: "counts" }, countPills(list)));
   }
   out.append(el("div", { id: "list" }, listNodes(list)));
-  if (S.lastLoad) out.append(el("div", { class: "small", style: "text-align:center;margin-top:16px" },
+  out.append(el("div", { class: "small", style: "text-align:center;margin-top:16px" },
     "Données du fichier Excel à " + S.lastLoad.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
   return out;
-}
-function listNodes(list) {
-  if (!list.length) return [el("div", { class: "empty" },
-    S.tab === "today" ? "Aucun logement prévu aujourd'hui." : S.tab === "pb" ? "Aucun problème signalé." : "Aucun logement.")];
-  const nodes = []; let last = "§";
-  for (const r of list) {
-    if (S.tab === "today" && S.me.bureau) {          // bureau : regroupé par intervenant
-      if (r.interv !== last) { nodes.push(el("div", { class: "day" }, r.interv || "Sans intervenant")); last = r.interv; }
-    } else if (S.tab !== "today" && S.tab !== "pb") { // autres onglets : regroupé par jour
-      const day = r.date ? r.date.toDateString() : "";
-      if (day !== last) { nodes.push(el("div", { class: "day" }, fmtJour(r.date))); last = day; }
-    }
-    nodes.push(card(r));
-  }
-  return nodes;
 }
 function countPills(list) {
   const counts = {};
@@ -632,7 +948,23 @@ function countPills(list) {
   return Object.entries(counts).sort((x, y) => rank(x[0]) - rank(y[0]))
     .map(([s, n]) => el("span", { class: "pill p-" + statutClass(s) }, s + " : " + n));
 }
-function renderList() {   // mise à jour partielle (recherche) sans perdre le focus
+function listNodes(list) {
+  if (!list.length) return [el("div", { class: "empty" },
+    S.tab === "today" ? "Aucun logement prévu aujourd'hui." : S.tab === "pb" ? "Aucun problème signalé."
+      : S.tab === "valider" ? "Aucun logement terminé en attente de validation." : "Aucun logement.")];
+  const nodes = []; let last = "§";
+  for (const r of list) {
+    if (S.tab === "today" && S.me.bureau) {
+      if (r.interv !== last) { nodes.push(el("div", { class: "day" }, r.interv || "Sans intervenant")); last = r.interv; }
+    } else if (S.tab !== "today" && S.tab !== "pb" && S.tab !== "valider") {
+      const day = r.date ? r.date.toDateString() : "";
+      if (day !== last) { nodes.push(el("div", { class: "day" }, fmtJour(r.date))); last = day; }
+    }
+    nodes.push(card(r));
+  }
+  return nodes;
+}
+function renderList() {
   const list = tabRows(visibleRows(), S.tab), box = document.getElementById("list"), cnt = document.getElementById("counts");
   if (box) box.replaceChildren(...listNodes(list));
   if (cnt) cnt.replaceChildren(...countPills(list));
@@ -640,10 +972,7 @@ function renderList() {   // mise à jour partielle (recherche) sans perdre le f
 function render() {
   const y = window.scrollY;
   const focusedSearch = document.activeElement && document.activeElement.type === "search";
-  if (!S.account) {
-    $app.replaceChildren(demoBanner() || "", loginScreen());
-    return;
-  }
+  if (!S.account) { $app.replaceChildren(...[demoBanner(), loginScreen()].filter(Boolean)); return; }
   $app.replaceChildren(...[header(), demoBanner(), main()].filter(Boolean));
   window.scrollTo(0, y);
   if (focusedSearch) { const s = document.querySelector("input[type=search]"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
@@ -665,15 +994,12 @@ async function login() {
   try { await pca.loginRedirect({ scopes: SCOPES, prompt: "select_account" }); }
   catch (e) { $app.replaceChildren(loginScreen("Connexion impossible : " + (e.message || e))); }
 }
-function logout() {
-  if (S.mode !== "live") return;
-  pca.logoutRedirect({ account: pca.getActiveAccount() });
-}
+function logout() { if (S.mode === "live") pca.logoutRedirect({ account: pca.getActiveAccount() }); }
 
 /* ---------- Démarrage ---------- */
 async function start() {
   const demo = !CONFIG.clientId || !CONFIG.tenantId || !CONFIG.fichierExcel || new URLSearchParams(location.search).has("demo");
-  S.rows = []; S.lastLoad = null; S.me = null; S.openId = null; S.draft = null; S.tab = "today";
+  Object.assign(S, { rows: [], lastLoad: null, me: null, openId: null, draft: null, mail: null, tab: "today", ph: {} });
   if (demo) {
     S.mode = "demo"; SRC = DemoSource;
     S.account = await SRC.me();
