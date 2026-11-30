@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Suivi nettoyage">
+<title>Suivi nettoyage logements</title>
+<script>
+/* =====================================================================
+   CONFIGURATION — à compléter (voir le guide de mise en service)
+   ===================================================================== */
+const CONFIG = {
+  // Microsoft Entra > Inscriptions d'applications > ton appli > Vue d'ensemble
+  clientId: "",          // « ID d'application (client) »
+  tenantId: "",          // « ID de l'annuaire (locataire) »
+  // OneDrive > fichier Excel > Partager > Copier le lien (lien réservé aux personnes ayant accès)
+  fichierExcel: "",
+  // Noms dans le fichier Excel (ne changer que si tu renommes le tableau ou les onglets)
+  tableauSuivi: "Suivi",
+  tableauUtilisateurs: "Utilisateurs",
+  feuilleListes: "Listes",
+  // Nombre de jours affichés dans l'onglet « Passés »
+  joursPasses: 7,
+  // Actualisation automatique (minutes), quand aucune fiche n'est ouverte
+  actualisationMinutes: 3
+};
+</script>
+<script src="msal-browser.min.js"></script>
+<style>
+  :root{
+    --bleu:#1f4e79; --fond:#f3f5f7; --carte:#fff; --texte:#1d2329; --gris:#5f6b76; --ligne:#e1e5ea;
+    --afaire-bg:#eceff1; --afaire:#455a64;
+    --encours-bg:#ddebf7; --encours:#1f4e79;
+    --fait-bg:#d7f0dc; --fait:#1e6b34;
+    --pb-bg:#fde0e0; --pb:#b3261e;
+    --annule-bg:#dcdcdc; --annule:#424242;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fond);color:var(--texte);font-size:16px;line-height:1.35;-webkit-text-size-adjust:100%}
+  button,select,textarea,input{font:inherit}
+  header{position:sticky;top:0;z-index:10;background:var(--bleu);color:#fff;padding:10px 14px calc(10px) 14px;padding-top:max(10px,env(safe-area-inset-top))}
+  .h-row{display:flex;align-items:center;gap:10px}
+  .h-title{font-weight:700;font-size:17px;flex:1;min-width:0}
+  .h-sub{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h-btn{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:14px;cursor:pointer}
+  .h-btn:active{background:rgba(255,255,255,.3)}
+  .banner{background:#fff4ce;color:#5c4a00;font-size:13px;padding:8px 14px;border-bottom:1px solid #f0de9a}
+  .banner select{margin-left:6px;padding:3px 6px;border-radius:6px;border:1px solid #d9c56c;background:#fff}
+  main{max-width:720px;margin:0 auto;padding:12px 12px 90px}
+  .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:0 0 auto;border:1px solid var(--ligne);background:#fff;color:var(--texte);border-radius:999px;padding:8px 14px;font-size:15px;cursor:pointer}
+  .tab.on{background:var(--bleu);border-color:var(--bleu);color:#fff}
+  .tab .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;border-radius:999px;background:rgba(0,0,0,.08);font-size:13px;text-align:center}
+  .tab.on .n{background:rgba(255,255,255,.25)}
+  .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .tools select,.tools input{flex:1 1 160px;padding:9px 10px;border:1px solid var(--ligne);border-radius:10px;background:#fff;min-width:0}
+  .counts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .day{margin:18px 2px 8px;font-size:14px;font-weight:700;color:var(--gris);text-transform:uppercase;letter-spacing:.03em}
+  .card{background:var(--carte);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 1px 1px rgba(0,0,0,.04);margin-bottom:10px;border-left:6px solid var(--afaire);overflow:hidden}
+  .card.s-encours{border-left-color:#2f75b5}.card.s-fait{border-left-color:#2e8b47}.card.s-pb{border-left-color:#d93025}.card.s-annule{border-left-color:#8a8a8a}
+  .card-head{display:flex;gap:12px;padding:12px 12px 12px 10px;cursor:pointer;align-items:flex-start;width:100%;background:none;border:0;text-align:left;color:inherit}
+  .ordre{flex:0 0 34px;height:34px;border-radius:50%;background:var(--bleu);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
+  .card-body{flex:1;min-width:0}
+  .adr{font-weight:700;font-size:16.5px}
+  .meta{color:var(--gris);font-size:14px;margin-top:2px}
+  .meta b{color:var(--texte);font-weight:600}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+  .p-afaire{background:var(--afaire-bg);color:var(--afaire)}.p-encours{background:var(--encours-bg);color:var(--encours)}
+  .p-fait{background:var(--fait-bg);color:var(--fait)}.p-pb{background:var(--pb-bg);color:var(--pb)}.p-annule{background:var(--annule-bg);color:var(--annule)}
+  .line-pill{margin-top:7px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .rem{font-size:14px;color:var(--texte);margin-top:6px;background:#f7f8fa;border-radius:8px;padding:6px 8px}
+  .editor{border-top:1px solid var(--ligne);padding:12px;background:#fbfcfd}
+  .lbl{font-size:13px;font-weight:700;color:var(--gris);margin:4px 0 6px;text-transform:uppercase;letter-spacing:.03em}
+  .st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+  .st-btn{border:2px solid var(--ligne);background:#fff;border-radius:12px;padding:12px 8px;font-size:15px;font-weight:600;cursor:pointer;color:var(--texte)}
+  .st-btn.on.p-afaire{border-color:var(--afaire)}.st-btn.on.p-encours{border-color:var(--encours)}.st-btn.on.p-fait{border-color:var(--fait)}.st-btn.on.p-pb{border-color:var(--pb)}.st-btn.on.p-annule{border-color:var(--annule)}
+  .st-btn.on.p-afaire{background:#455a64;color:#fff}.st-btn.on.p-encours{background:#2f75b5;color:#fff;border-color:#2f75b5}
+  .st-btn.on.p-fait{background:#2e8b47;color:#fff;border-color:#2e8b47}.st-btn.on.p-pb{background:#d93025;color:#fff;border-color:#d93025}
+  .st-btn.on.p-annule{background:#6b6b6b;color:#fff;border-color:#6b6b6b}
+  .st-btn:not(.on){background:#fff;color:var(--texte)}
+  .editor select,.editor textarea{width:100%;padding:10px;border:1px solid #c9d1d9;border-radius:10px;background:#fff;margin-bottom:12px}
+  .editor textarea{min-height:84px;resize:vertical}
+  .actions{display:flex;gap:8px}
+  .btn{flex:1;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;cursor:pointer}
+  .btn-ok{background:var(--bleu);color:#fff}.btn-ok:disabled{opacity:.6}
+  .btn-sec{background:#e8ecf0;color:var(--texte)}
+  .err{background:var(--pb-bg);color:var(--pb);border-radius:10px;padding:9px 10px;font-size:14px;margin-bottom:10px}
+  .maj{font-size:12.5px;color:var(--gris);margin-top:10px}
+  .empty{text-align:center;color:var(--gris);padding:40px 10px}
+  .center{max-width:440px;margin:12vh auto 0;padding:0 18px;text-align:center}
+  .center h1{font-size:22px;margin:0 0 8px}
+  .center p{color:var(--gris)}
+  .big{display:inline-block;margin-top:14px;background:var(--bleu);color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;font-weight:700;cursor:pointer;text-decoration:none}
+  .msbox{display:inline-flex;align-items:center;gap:10px}
+  .msq{display:grid;grid-template-columns:9px 9px;gap:2px}.msq i{width:9px;height:9px;display:block}
+  .toast{white-space:nowrap;position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2329;color:#fff;padding:11px 18px;border-radius:12px;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:50;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+  .loading{color:var(--gris);text-align:center;padding:30px 0}
+  .small{font-size:13px;color:var(--gris)}
+  a.xl{color:#fff}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ---------- Colonnes attendues dans le tableau Suivi (noms d'en-tête) ---------- */
+const COL = {
+  date: "Date d'intervention", interv: "Intervenants", adresse: "Adresse du logement", porte: "Porte",
+  typeLog: "Type de logement", locataire: "Nom du locataire", ordre: "Ordre de passage",
+  presta: "Type de prestation", cle: "Type de clé", statut: "Statut", motif: "Motif du problème",
+  remarque: "Remarque", majPar: "Mis à jour par", majLe: "Mis à jour le"
+};
+const REQUIRED = ["date", "interv", "adresse", "statut"];
+const STATUTS_DEFAUT = ["À faire", "En cours", "Fait", "Problème", "Annulé"];
+const MOTIFS_DEFAUT = ["Pas de clé / mauvaise clé", "Accès impossible", "Artisan présent dans le logement",
+  "Logement occupé", "Plus sale que prévu", "Autre (voir remarque)"];
+const SCOPES = ["User.Read", "Files.ReadWrite.All"];
+const GRAPH = "https://graph.microsoft.com/v1.0";
+
+/* ---------- Utilitaires ---------- */
+const $app = document.getElementById("app");
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false)
+    e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+function norm(s) {
+  return String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+function str(v) { return v === null || v === undefined ? "" : String(v).trim(); }
+function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function toDate(v) {
+  if (typeof v === "number" && v > 20000 && v < 80000) {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  const s = str(v);
+  if (!s) return null;
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  return null;
+}
+function fmtJour(d) {
+  if (!d) return "Sans date";
+  const t = startOfDay(new Date()), diff = Math.round((d - t) / 86400000);
+  let s = d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  if (diff === 0) return "Aujourd'hui · " + s;
+  if (diff === 1) return "Demain · " + s;
+  if (diff === -1) return "Hier · " + s;
+  return s;
+}
+function fmtMaj(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (typeof v === "number") {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return d.toLocaleString("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
+  return String(v);
+}
+function horodatage() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function ordreNum(v) { const m = str(v).match(/^(\d+)/); return m ? +m[1] : 99; }
+function statutClass(s) {
+  const n = norm(s);
+  if (n === "en cours") return "encours";
+  if (n === "fait") return "fait";
+  if (n.startsWith("probleme")) return "pb";
+  if (n.startsWith("annule")) return "annule";
+  return "afaire";
+}
+function isProbleme(s) { return statutClass(s) === "pb"; }
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+function colLetter(n) { let s = ""; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function lettersToIndex(L) { let n = 0; for (const c of L) n = n * 26 + (c.charCodeAt(0) - 64); return n - 1; }
+
+/* ---------- État ---------- */
+const S = {
+  mode: null, me: null, rows: [], headers: [], colIdx: {}, sheet: null, startCol: 0, startRow: 1,
+  statuts: STATUTS_DEFAUT, motifs: MOTIFS_DEFAUT, users: [], fileUrl: null,
+  tab: "today", filtreInterv: "", recherche: "", openId: null, draft: null, saving: false, err: null,
+  loading: false, loadErr: null, lastLoad: null
+};
+
+/* =====================================================================
+   SOURCE « Microsoft 365 » : connexion MSAL + Excel via Microsoft Graph
+   ===================================================================== */
+let pca = null, driveRef = null;
+function redirectUri() { return location.origin + location.pathname.replace(/index\.html$/i, ""); }
+
+async function initAuth() {
+  pca = new msal.PublicClientApplication({
+    auth: { clientId: CONFIG.clientId, authority: "https://login.microsoftonline.com/" + CONFIG.tenantId,
+            redirectUri: redirectUri(), postLogoutRedirectUri: redirectUri() },
+    cache: { cacheLocation: "localStorage" }
+  });
+  await pca.initialize();
+  const resp = await pca.handleRedirectPromise();
+  if (resp && resp.account) pca.setActiveAccount(resp.account);
+  if (!pca.getActiveAccount()) { const all = pca.getAllAccounts(); if (all.length) pca.setActiveAccount(all[0]); }
+  return pca.getActiveAccount();
+}
+async function getToken() {
+  const account = pca.getActiveAccount();
+  try {
+    return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+  } catch (e) {
+    const code = (e && (e.errorCode || e.name)) || "";
+    if (/interaction|login_required|consent_required|no_tokens|InteractionRequired|refresh_token/i.test(code)) {
+      await pca.acquireTokenRedirect({ scopes: SCOPES, account });
+      return new Promise(() => {});
+    }
+    throw e;
+  }
+}
+async function gfetch(path, opts = {}) {
+  const token = await getToken();
+  let res;
+  try {
+    res = await fetch(GRAPH + path, { ...opts, headers: { Authorization: "Bearer " + token,
+      "Content-Type": "application/json", ...(opts.headers || {}) } });
+  } catch (e) {
+    const err = new Error("Pas de connexion internet. Vérifie le réseau puis réessaie."); err.network = true; throw err;
+  }
+  if (!res.ok) {
+    let code = "", msg = "";
+    try { const j = await res.json(); code = j.error?.code || ""; msg = j.error?.message || ""; } catch (_) {}
+    const err = new Error(graphMessage(res.status, code, msg)); err.status = res.status; err.code = code; throw err;
+  }
+  if (res.status === 204) return null;
+  const txt = await res.text();
+  return txt ? JSON.parse(txt) : null;
+}
+function graphMessage(status, code, msg) {
+  if (status === 401) return "Session expirée : reconnecte-toi.";
+  if (status === 403 || /accessDenied/i.test(code)) return "Accès refusé au fichier Excel. Demande au bureau de te le partager en modification.";
+  if (status === 404) return "Fichier, tableau ou onglet introuvable (" + (msg || code) + ").";
+  if (status === 409 || status === 423 || /locked|EditModeCannotAcquireLock/i.test(code + msg))
+    return "Le fichier Excel est verrouillé (ouvert dans Excel sans enregistrement automatique ?). Réessaie dans un instant.";
+  if (status === 429 || status === 503 || status === 504) return "Microsoft est très sollicité. Réessaie dans quelques secondes.";
+  return "Erreur Microsoft " + status + (msg ? " : " + msg : "");
+}
+function shareId(url) {
+  const b64 = btoa(unescape(encodeURIComponent(url.trim())));
+  return "u!" + b64.replace(/=+$/, "").replace(/\//g, "_").replace(/\+/g, "-");
+}
+async function resolveFile() {
+  if (driveRef) return driveRef;
+  const it = await gfetch("/shares/" + shareId(CONFIG.fichierExcel) + "/driveItem?$select=id,name,webUrl,parentReference",
+    { headers: { Prefer: "redeemSharingLinkIfNecessary" } });
+  driveRef = { base: `/drives/${it.parentReference.driveId}/items/${it.id}/workbook`, webUrl: it.webUrl, name: it.name };
+  return driveRef;
+}
+function parseAddress(addr) {
+  const i = addr.lastIndexOf("!");
+  let sheet = addr.slice(0, i); const rng = addr.slice(i + 1);
+  if (sheet.startsWith("'")) sheet = sheet.slice(1, -1).replace(/''/g, "'");
+  const m = rng.match(/^\$?([A-Z]+)\$?(\d+)/);
+  return { sheet, startCol: lettersToIndex(m[1]), startRow: +m[2] };
+}
+const enc = s => encodeURIComponent(s);
+
+const GraphSource = {
+  async me() {
+    const u = await gfetch("/me?$select=displayName,mail,userPrincipalName");
+    return { email: (u.mail || u.userPrincipalName || "").toLowerCase(), upn: (u.userPrincipalName || "").toLowerCase(), displayName: u.displayName || "" };
+  },
+  async load() {
+    const f = await resolveFile();
+    const [tab, users, listes] = await Promise.all([
+      gfetch(`${f.base}/tables/${enc(CONFIG.tableauSuivi)}/range?$select=address,values`),
+      gfetch(`${f.base}/tables/${enc(CONFIG.tableauUtilisateurs)}/range?$select=values`),
+      gfetch(`${f.base}/worksheets/${enc(CONFIG.feuilleListes)}/usedRange(valuesOnly=true)?$select=values`).catch(() => null)
+    ]);
+    const a = parseAddress(tab.address);
+    return { values: tab.values, sheet: a.sheet, startCol: a.startCol, startRow: a.startRow,
+             users: users.values, listes: listes ? listes.values : null, fileUrl: f.webUrl };
+  },
+  async readRow(rowNum) {
+    const f = await resolveFile();
+    const first = colLetter(S.startCol), last = colLetter(S.startCol + S.headers.length - 1);
+    const r = await gfetch(`${f.base}/worksheets/${enc(S.sheet)}/range(address='${first}${rowNum}:${last}${rowNum}')?$select=values`);
+    return r.values[0];
+  },
+  async writeCells(rowNum, cells) {   // cells: [{col: index dans le tableau, value}]
+    const f = await resolveFile();
+    cells.sort((x, y) => x.col - y.col);
+    const groups = [];
+    for (const c of cells) {
+      const g = groups[groups.length - 1];
+      if (g && c.col === g.end + 1) { g.vals.push(c.value); g.end = c.col; } else groups.push({ start: c.col, end: c.col, vals: [c.value] });
+    }
+    for (const g of groups) {
+      const addr = colLetter(S.startCol + g.start) + rowNum + ":" + colLetter(S.startCol + g.end) + rowNum;
+      await gfetch(`${f.base}/worksheets/${enc(S.sheet)}/range(address='${addr}')`,
+        { method: "PATCH", body: JSON.stringify({ values: [g.vals] }) });
+    }
+  }
+};
+
+/* =====================================================================
+   SOURCE « Démonstration » : données fictives en mémoire
+   ===================================================================== */
+function demoValues() {
+  const t = startOfDay(new Date());
+  const serial = d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000) + 25569);
+  const H = [COL.date, COL.interv, COL.adresse, COL.porte, COL.typeLog, COL.locataire, COL.ordre, COL.presta, COL.cle,
+             COL.statut, COL.motif, COL.remarque, COL.majPar, COL.majLe];
+  const r = (d, i, a, p, tl, l, o, pr, c, s, m = "", rem = "", par = "", le = "") =>
+    [serial(addDays(t, d)), i, a, p, tl, l, o, pr, c, s, m, rem, par, le];
+  return [H,
+    r(-1, "Svetlana", "12 rue des Lilas, Strasbourg", "Bât. A – 2e – porte 21", "F3", "DUPONT", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "", "Svetlana", "hier 10:42"),
+    r(-1, "Svetlana", "5 rue du Rhin, Strasbourg", "P05", "F4", "MARTIN", "2 - En deuxième", "Nettoyage + désencombrement", "Protim à récupérer", "Problème", "Logement occupé", "Locataire encore présent", "Svetlana", "hier 14:05"),
+    r(0, "Svetlana", "8 rue Cranach, Strasbourg", "P09 E4", "F3", "BERNARD", "1 - En premier", "Nettoyage logement + balcon", "BBNE", "En cours", "", "", "Svetlana", ""),
+    r(0, "Svetlana", "14 rue de la Tuilerie, Strasbourg", "P07", "F2", "PETIT", "2 - En deuxième", "Nettoyage logement seul", "Spéciale à récupérer", "À faire"),
+    r(0, "Svetlana", "2 rue Léon Blum, Strasbourg", "P005", "Studio / F1", "ROBERT", "3 - En troisième", "Nettoyage logement seul", "BBNE", "À faire"),
+    r(0, "Nicolas", "11 rue de Genève, Strasbourg", "P11", "F3", "RICHARD", "1 - En premier", "Nettoyage + désencombrement", "Protim à récupérer", "À faire"),
+    r(0, "Nicolas", "69 rue du Rhin, Strasbourg", "P06", "F5 et +", "DURAND", "2 - En deuxième", "Nettoyage logement + balcon", "BBNE", "Annulé", "", "Annulé par le bailleur", "Romain", ""),
+    r(0, "Mickael", "38 rue de Wattwiller, Strasbourg", "P03", "F3", "LEROY", "1 - En premier", "Nettoyage logement seul", "BBNE", "Fait", "", "", "Mickael", ""),
+    r(1, "Svetlana", "6 rue Paracelse, Strasbourg", "P5", "F3", "MOREAU", "1 - En premier", "Nettoyage + désencombrement", "BBNE", "À faire"),
+    r(1, "Nicolas", "14 rue de la Fontaine, Strasbourg", "P74", "F4", "SIMON", "1 - En premier", "Nettoyage logement seul", "Spéciale à récupérer", "À faire"),
+    r(2, "Mickael", "9 rue de Mulhouse, Strasbourg", "P52", "F3", "LAURENT", "1 - En premier", "Nettoyage logement + balcon", "Protim à récupérer", "À faire")
+  ];
+}
+const DEMO_USERS = [["Email", "Nom", "Rôle"], ["svetlana@demo", "Svetlana", "Intervenant"], ["nicolas@demo", "Nicolas", "Intervenant"],
+                    ["mickael@demo", "Mickael", "Intervenant"], ["romain@demo", "Romain", "Bureau"]];
+let demoData = null;
+const DemoSource = {
+  async me() {
+    const sel = sessionStorage.getItem("demoUser") || "svetlana@demo";
+    return { email: sel, upn: sel, displayName: sel.split("@")[0] };
+  },
+  async load() {
+    if (!demoData) demoData = demoValues();
+    await new Promise(r => setTimeout(r, 250));
+    return { values: demoData.map(r => r.slice()), sheet: "Suivi", startCol: 0, startRow: 1, users: DEMO_USERS,
+             listes: [["Statut", "Motif du problème"], ...MOTIFS_DEFAUT.map((m, i) => [STATUTS_DEFAUT[i] || "", m])], fileUrl: null };
+  },
+  async readRow(rowNum) { return demoData[rowNum - 1].slice(); },
+  async writeCells(rowNum, cells) {
+    await new Promise(r => setTimeout(r, 400));
+    for (const c of cells) demoData[rowNum - 1][c.col] = c.value;
+  }
+};
+let SRC = null;
+
+/* =====================================================================
+   Chargement des données
+   ===================================================================== */
+function buildRows(d) {
+  const headers = d.values[0].map(str);
+  const idx = {};
+  for (const [k, name] of Object.entries(COL)) {
+    const i = headers.findIndex(h => norm(h) === norm(name));
+    if (i >= 0) idx[k] = i;
+  }
+  const missing = REQUIRED.filter(k => idx[k] === undefined).map(k => "« " + COL[k] + " »");
+  if (missing.length) throw new Error("Colonne(s) introuvable(s) dans le tableau Suivi : " + missing.join(", ") + ". Ne renomme pas les en-têtes.");
+  const rows = [], seen = {};
+  for (let i = 1; i < d.values.length; i++) {
+    const raw = d.values[i];
+    const get = k => idx[k] === undefined ? "" : raw[idx[k]];
+    if (!str(get("adresse"))) continue;
+    const key = makeKey(raw, idx);
+    seen[key] = (seen[key] || 0) + 1;
+    rows.push({
+      id: key + "#" + seen[key], rowNum: d.startRow + i, raw,
+      date: toDate(get("date")), interv: str(get("interv")), adresse: str(get("adresse")), porte: str(get("porte")),
+      typeLog: str(get("typeLog")), locataire: str(get("locataire")), ordre: str(get("ordre")), presta: str(get("presta")),
+      cle: str(get("cle")), statut: str(get("statut")) || "À faire", motif: str(get("motif")), remarque: str(get("remarque")),
+      majPar: str(get("majPar")), majLe: get("majLe")
+    });
+  }
+  // Utilisateurs
+  const uh = (d.users[0] || []).map(norm);
+  const ui = { email: uh.indexOf("email"), nom: uh.indexOf("nom"), role: uh.findIndex(h => h.startsWith("role")) };
+  const users = d.users.slice(1).map(r => ({ email: norm(r[ui.email]), nom: str(r[ui.nom]), role: norm(r[ui.role]) }))
+    .filter(u => u.email);
+  // Listes
+  let statuts = STATUTS_DEFAUT, motifs = MOTIFS_DEFAUT;
+  if (d.listes && d.listes.length) {
+    const lh = d.listes[0].map(norm);
+    const colVals = name => { const j = lh.indexOf(norm(name)); return j < 0 ? null : d.listes.slice(1).map(r => str(r[j])).filter(Boolean); };
+    statuts = colVals(COL.statut) || statuts; motifs = colVals(COL.motif) || motifs;
+    if (!statuts.length) statuts = STATUTS_DEFAUT;
+  }
+  return { headers, idx, rows, users, statuts, motifs };
+}
+async function loadData(silent) {
+  if (S.loading) return;
+  S.loading = true; if (!silent) { S.loadErr = null; render(); }
+  try {
+    const d = await SRC.load();
+    const b = buildRows(d);
+    Object.assign(S, { headers: b.headers, colIdx: b.idx, rows: b.rows, users: b.users, statuts: b.statuts, motifs: b.motifs,
+                       sheet: d.sheet, startCol: d.startCol, startRow: d.startRow, fileUrl: d.fileUrl, lastLoad: new Date(), loadErr: null });
+    identify();
+  } catch (e) {
+    S.loadErr = e.message || String(e);
+  } finally {
+    S.loading = false; render();
+  }
+}
+function identify() {
+  const u = S.users.find(x => x.email === S.account.email || x.email === S.account.upn);
+  S.me = u ? { email: u.email, nom: u.nom, bureau: u.role.startsWith("bureau") } : null;
+}
+
+/* =====================================================================
+   Enregistrement d'une réponse
+   ===================================================================== */
+function makeKey(raw, idx) {
+  return ["date", "interv", "adresse", "porte"].map(k => idx[k] === undefined ? "" : norm(raw[idx[k]])).join("|");
+}
+const keyOf = raw => makeKey(raw, S.colIdx);
+
+async function save(row) {
+  const d = S.draft;
+  if (isProbleme(d.statut) && !d.motif) { S.err = "Choisis le motif du problème."; render(); return; }
+  S.saving = true; S.err = null; render();
+  try {
+    // 1. Vérifier que la ligne n'a pas bougé dans Excel depuis le chargement
+    let rowNum = row.rowNum;
+    const fresh = await SRC.readRow(rowNum);
+    if (keyOf(fresh) !== keyOf(row.raw)) {
+      await loadData(true);
+      const again = S.rows.find(r => r.id === row.id);
+      if (!again) throw new Error("Ce logement a été modifié ou déplacé dans Excel par le bureau. La liste a été actualisée : vérifie puis recommence.");
+      rowNum = again.rowNum;
+    }
+    // 2. Écrire Statut / Motif / Remarque (+ traçabilité)
+    const cells = [
+      { col: S.colIdx.statut, value: d.statut },
+    ];
+    if (S.colIdx.motif !== undefined) cells.push({ col: S.colIdx.motif, value: isProbleme(d.statut) ? d.motif : "" });
+    if (S.colIdx.remarque !== undefined) cells.push({ col: S.colIdx.remarque, value: d.remarque.trim() });
+    if (S.colIdx.majPar !== undefined) cells.push({ col: S.colIdx.majPar, value: S.me.nom || S.account.displayName });
+    if (S.colIdx.majLe !== undefined) cells.push({ col: S.colIdx.majLe, value: horodatage() });
+    await SRC.writeCells(rowNum, cells);
+    // 3. Mettre à jour l'écran
+    const r = S.rows.find(x => x.id === row.id) || row;
+    r.statut = d.statut; r.motif = isProbleme(d.statut) ? d.motif : ""; r.remarque = d.remarque.trim();
+    r.majPar = S.me.nom; r.majLe = "à l'instant";
+    for (const c of cells) r.raw[c.col] = c.value;
+    S.openId = null; S.draft = null;
+    toast(S.mode === "demo" ? "Enregistré (démonstration)" : "Enregistré dans le fichier Excel");
+  } catch (e) {
+    S.err = e.message || String(e);
+  } finally {
+    S.saving = false; render();
+  }
+}
+
+/* =====================================================================
+   Affichage
+   ===================================================================== */
+function visibleRows() {
+  let rows = S.rows;
+  if (!S.me.bureau) rows = rows.filter(r => norm(r.interv) === norm(S.me.nom));
+  else if (S.filtreInterv) rows = rows.filter(r => norm(r.interv) === norm(S.filtreInterv));
+  if (S.me.bureau && S.recherche.trim()) {
+    const q = norm(S.recherche);
+    rows = rows.filter(r => norm([r.adresse, r.porte, r.locataire, r.interv, r.remarque].join(" ")).includes(q));
+  }
+  return rows;
+}
+function tabRows(rows, tab) {
+  const t = startOfDay(new Date()), past = addDays(t, -CONFIG.joursPasses);
+  const sorter = dir => (a, b) => ((a.date ? a.date.getTime() : 9e15) - (b.date ? b.date.getTime() : 9e15)) * dir
+                                  || a.interv.localeCompare(b.interv) || ordreNum(a.ordre) - ordreNum(b.ordre)
+                                  || a.adresse.localeCompare(b.adresse);
+  if (tab === "today") return rows.filter(r => r.date && +r.date === +t).sort(sorter(1));
+  if (tab === "next") return rows.filter(r => !r.date || r.date > t).sort(sorter(1));
+  if (tab === "past") return rows.filter(r => r.date && r.date < t && r.date >= past).sort(sorter(-1));
+  if (tab === "pb") return rows.filter(r => isProbleme(r.statut)).sort(sorter(-1));
+  return rows;
+}
+function header() {
+  const sub = S.me ? (S.me.nom + (S.me.bureau ? " · Bureau" : "")) : (S.account ? S.account.email : "");
+  return el("header", null,
+    el("div", { class: "h-row" },
+      el("div", { class: "h-title" }, "Suivi nettoyage", el("div", { class: "h-sub" }, sub)),
+      S.me && el("button", { class: "h-btn", onclick: () => loadData(), "aria-label": "Actualiser" }, S.loading ? "…" : "Actualiser"),
+      S.mode === "live" && S.account && el("button", { class: "h-btn", onclick: logout }, "Quitter")
+    ),
+    S.me && S.me.bureau && S.fileUrl && el("div", { class: "small", style: "margin-top:4px" },
+      el("a", { class: "xl", href: S.fileUrl, target: "_blank", rel: "noopener" }, "Ouvrir le fichier Excel"))
+  );
+}
+function demoBanner() {
+  if (S.mode !== "demo") return null;
+  const cur = sessionStorage.getItem("demoUser") || "svetlana@demo";
+  return el("div", { class: "banner" },
+    (CONFIG.clientId ? "Mode démonstration" : "Configuration non renseignée : mode démonstration") + " — données fictives, rien n'est écrit dans Excel. Voir comme :",
+    el("select", { onchange: e => { sessionStorage.setItem("demoUser", e.target.value); start(); } },
+      DEMO_USERS.slice(1).map(u => el("option", { value: u[0], selected: u[0] === cur }, u[1] + " (" + u[2].toLowerCase() + ")"))));
+}
+function card(r) {
+  const open = S.openId === r.id, sc = statutClass(r.statut);
+  const meta1 = [r.porte && ["Porte ", r.porte], r.typeLog && [r.typeLog], r.locataire && ["Locataire ", r.locataire]].filter(Boolean);
+  const meta2 = [r.presta && [r.presta], r.cle && ["Clé : ", r.cle]].filter(Boolean);
+  const join = parts => parts.flatMap((p, i) => [i ? " · " : "", p.length === 2 ? [p[0], el("b", null, p[1])] : p[0]]);
+  const c = el("div", { class: "card s-" + sc },
+    el("button", { class: "card-head", "aria-expanded": open ? "true" : "false", onclick: () => toggle(r) },
+      el("div", { class: "ordre", title: r.ordre || "Ordre non précisé" }, ordreNum(r.ordre) < 99 ? String(ordreNum(r.ordre)) : "–"),
+      el("div", { class: "card-body" },
+        el("div", { class: "adr" }, r.adresse),
+        meta1.length ? el("div", { class: "meta" }, join(meta1)) : null,
+        meta2.length ? el("div", { class: "meta" }, join(meta2)) : null,
+        el("div", { class: "line-pill" },
+          el("span", { class: "pill p-" + sc }, r.statut),
+          r.motif && isProbleme(r.statut) ? el("span", { class: "small" }, r.motif) : null,
+          S.me.bureau && r.interv ? el("span", { class: "small" }, "· " + r.interv) : null,
+          S.tab === "pb" && r.date ? el("span", { class: "small" }, "· " + r.date.toLocaleDateString("fr-FR")) : null),
+        !open && r.remarque ? el("div", { class: "rem" }, r.remarque) : null
+      )
+    ),
+    open ? editor(r) : null
+  );
+  return c;
+}
+function toggle(r) {
+  if (S.saving) return;
+  if (S.openId === r.id) { S.openId = null; S.draft = null; S.err = null; }
+  else { S.openId = r.id; S.draft = { statut: r.statut, motif: r.motif, remarque: r.remarque }; S.err = null; }
+  render();
+}
+function editor(r) {
+  const d = S.draft;
+  const motifSel = el("select", { onchange: e => { d.motif = e.target.value; }, "aria-label": "Motif du problème" },
+    el("option", { value: "" }, "— Choisir le motif —"),
+    S.motifs.map(m => el("option", { value: m, selected: m === d.motif }, m)));
+  const ta = el("textarea", { placeholder: "Remarque (facultatif)", oninput: e => { d.remarque = e.target.value; } });
+  ta.value = d.remarque;
+  const maj = (r.majPar || r.majLe) ? el("div", { class: "maj" }, "Dernière mise à jour : " + [r.majPar, fmtMaj(r.majLe)].filter(Boolean).join(", ")) : null;
+  return el("div", { class: "editor" },
+    S.err ? el("div", { class: "err", role: "alert" }, S.err) : null,
+    el("div", { class: "lbl" }, "Statut"),
+    el("div", { class: "st-grid" }, S.statuts.map(s =>
+      el("button", { class: "st-btn p-" + statutClass(s) + (s === d.statut ? " on" : ""), "aria-pressed": s === d.statut ? "true" : "false",
+                     onclick: () => { d.statut = s; S.err = null; render(); } }, s))),
+    isProbleme(d.statut) ? [el("div", { class: "lbl" }, "Motif du problème"), motifSel] : null,
+    el("div", { class: "lbl" }, "Remarque"), ta,
+    el("div", { class: "actions" },
+      el("button", { class: "btn btn-sec", onclick: () => toggle(r), disabled: S.saving }, "Annuler"),
+      el("button", { class: "btn btn-ok", onclick: () => save(r), disabled: S.saving }, S.saving ? "Enregistrement…" : "Enregistrer")),
+    maj
+  );
+}
+function main() {
+  if (S.loadErr && !S.rows.length) return el("main", null, el("div", { class: "center" },
+    el("h1", null, "Impossible de charger les données"), el("p", null, S.loadErr),
+    el("button", { class: "big", onclick: () => loadData() }, "Réessayer")));
+  if (!S.lastLoad) return el("main", null, el("div", { class: "loading" }, "Chargement du planning…"));
+  if (!S.me) return el("main", null, el("div", { class: "center" },
+    el("h1", null, "Accès non configuré"),
+    el("p", null, "Ton adresse « " + (S.account.email || S.account.upn) + " » n'est pas dans l'onglet Utilisateurs du fichier Excel. Demande au bureau de l'ajouter."),
+    S.mode === "live" ? el("button", { class: "big", onclick: logout }, "Changer de compte") : null));
+
+  const base = visibleRows();
+  const tabs = [["today", "Aujourd'hui"], ["next", "À venir"], ["past", "Passés"]];
+  if (S.me.bureau) tabs.push(["pb", "Problèmes"]);
+  const list = tabRows(base, S.tab);
+  const out = el("main", null,
+    S.loadErr ? el("div", { class: "err" }, S.loadErr) : null,
+    el("div", { class: "tabs", role: "tablist" }, tabs.map(([k, label]) =>
+      el("button", { class: "tab" + (S.tab === k ? " on" : ""), role: "tab", "aria-selected": S.tab === k ? "true" : "false",
+                     onclick: () => { S.tab = k; S.openId = null; S.draft = null; render(); } },
+        label, el("span", { class: "n" }, String(tabRows(base, k).length)))))
+  );
+  if (S.me.bureau) {
+    const noms = [...new Set(S.rows.map(r => r.interv).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const search = el("input", { type: "search", placeholder: "Rechercher (adresse, porte, locataire…)",
+      oninput: e => { S.recherche = e.target.value; renderList(); } });
+    search.value = S.recherche;
+    out.append(el("div", { class: "tools" },
+      el("select", { onchange: e => { S.filtreInterv = e.target.value; render(); }, "aria-label": "Intervenant" },
+        el("option", { value: "" }, "Tous les intervenants"),
+        noms.map(n => el("option", { value: n, selected: n === S.filtreInterv }, n))),
+      search));
+    out.append(el("div", { class: "counts", id: "counts" }, countPills(list)));
+  }
+  out.append(el("div", { id: "list" }, listNodes(list)));
+  if (S.lastLoad) out.append(el("div", { class: "small", style: "text-align:center;margin-top:16px" },
+    "Données du fichier Excel à " + S.lastLoad.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })));
+  return out;
+}
+function listNodes(list) {
+  if (!list.length) return [el("div", { class: "empty" },
+    S.tab === "today" ? "Aucun logement prévu aujourd'hui." : S.tab === "pb" ? "Aucun problème signalé." : "Aucun logement.")];
+  const nodes = []; let last = "§";
+  for (const r of list) {
+    if (S.tab === "today" && S.me.bureau) {          // bureau : regroupé par intervenant
+      if (r.interv !== last) { nodes.push(el("div", { class: "day" }, r.interv || "Sans intervenant")); last = r.interv; }
+    } else if (S.tab !== "today" && S.tab !== "pb") { // autres onglets : regroupé par jour
+      const day = r.date ? r.date.toDateString() : "";
+      if (day !== last) { nodes.push(el("div", { class: "day" }, fmtJour(r.date))); last = day; }
+    }
+    nodes.push(card(r));
+  }
+  return nodes;
+}
+function countPills(list) {
+  const counts = {};
+  for (const r of list) counts[r.statut] = (counts[r.statut] || 0) + 1;
+  const rank = s => { const i = S.statuts.indexOf(s); return i < 0 ? 99 : i; };
+  return Object.entries(counts).sort((x, y) => rank(x[0]) - rank(y[0]))
+    .map(([s, n]) => el("span", { class: "pill p-" + statutClass(s) }, s + " : " + n));
+}
+function renderList() {   // mise à jour partielle (recherche) sans perdre le focus
+  const list = tabRows(visibleRows(), S.tab), box = document.getElementById("list"), cnt = document.getElementById("counts");
+  if (box) box.replaceChildren(...listNodes(list));
+  if (cnt) cnt.replaceChildren(...countPills(list));
+}
+function render() {
+  const y = window.scrollY;
+  const focusedSearch = document.activeElement && document.activeElement.type === "search";
+  if (!S.account) {
+    $app.replaceChildren(demoBanner() || "", loginScreen());
+    return;
+  }
+  $app.replaceChildren(...[header(), demoBanner(), main()].filter(Boolean));
+  window.scrollTo(0, y);
+  if (focusedSearch) { const s = document.querySelector("input[type=search]"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+}
+function loginScreen(msg) {
+  return el("div", { class: "center" },
+    el("h1", null, "Suivi nettoyage logements"),
+    el("p", null, "Connecte-toi avec ton compte Office 365 pour voir tes logements et indiquer leur avancement."),
+    msg ? el("div", { class: "err" }, msg) : null,
+    el("button", { class: "big", onclick: login },
+      el("span", { class: "msbox" },
+        el("span", { class: "msq" }, el("i", { style: "background:#f25022" }), el("i", { style: "background:#7fba00" }),
+                                      el("i", { style: "background:#00a4ef" }), el("i", { style: "background:#ffb900" })),
+        "Se connecter avec Microsoft 365")));
+}
+
+/* ---------- Connexion / déconnexion ---------- */
+async function login() {
+  try { await pca.loginRedirect({ scopes: SCOPES, prompt: "select_account" }); }
+  catch (e) { $app.replaceChildren(loginScreen("Connexion impossible : " + (e.message || e))); }
+}
+function logout() {
+  if (S.mode !== "live") return;
+  pca.logoutRedirect({ account: pca.getActiveAccount() });
+}
+
+/* ---------- Démarrage ---------- */
+async function start() {
+  const demo = !CONFIG.clientId || !CONFIG.tenantId || !CONFIG.fichierExcel || new URLSearchParams(location.search).has("demo");
+  S.rows = []; S.lastLoad = null; S.me = null; S.openId = null; S.draft = null; S.tab = "today";
+  if (demo) {
+    S.mode = "demo"; SRC = DemoSource;
+    S.account = await SRC.me();
+    await loadData();
+    return;
+  }
+  S.mode = "live"; SRC = GraphSource;
+  if (typeof msal === "undefined") {
+    $app.replaceChildren(el("div", { class: "center" }, el("h1", null, "Fichier manquant"),
+      el("p", null, "Le fichier msal-browser.min.js doit être placé à côté de index.html.")));
+    return;
+  }
+  try {
+    const acc = await initAuth();
+    if (!acc) { S.account = null; render(); return; }
+    $app.replaceChildren(el("div", { class: "loading" }, "Connexion…"));
+    S.account = await SRC.me();
+    await loadData();
+  } catch (e) {
+    S.account = null;
+    $app.replaceChildren(loginScreen((e && e.message) || String(e)));
+  }
+}
+setInterval(() => {
+  if (S.me && !S.openId && !S.loading && document.visibilityState === "visible") loadData(true);
+}, Math.max(1, CONFIG.actualisationMinutes) * 60000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && S.me && !S.openId && S.lastLoad && Date.now() - S.lastLoad > 60000) loadData(true);
+});
+start();
+</script>
+</body>
+</html>
